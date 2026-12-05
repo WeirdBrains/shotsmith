@@ -2,19 +2,26 @@
 
 Running notes for whoever picks up Shotsmith next. Dated entries, newest first.
 
-## 2026-12-05: milestone 5 in progress (first release, 0.1.0)
+## 2026-12-05: milestone 5 done (first release, v0.1.0)
 
-Resume checklist; check each item's state before repeating it (tags, `gh release list`, crates.io, TAUR).
-
-- Done: Apple `.strings` and completions (0a452a5); release packaging, vendored `weirdnet-release` 0.5.1,
-  `release.toml`, Release workflow (3e6a5cb, c8af775). Release workflow dispatch on main built Linux, macOS,
-  Windows, FreeBSD and OpenBSD artifacts for x86_64 and ARM64 (see `docs/RELEASES.md`).
-- Done: v0.1.0 cut (tag pushed, shotsmith-core, -cli and -editor 0.1.0 on crates.io; never publish again).
-- Done: tag workflow run 47557725310 green; artifacts scanned, Arch packages gpg-signed, smoke-tested (tarball
-  `--version` and a render of the example; the amd64 deb on Ubuntu 24.04; the x86_64 Arch package on Arch).
-- Done: GitHub release v0.1.0 with 39 files and `SHA256SUMS` (`github 0.1.0`; `assets 0.1.0` all ok). Never
-  upload again; PKGBUILD, `.SRCINFO` and `packaging/nix/release.json` carry the tarball sums.
-- Next: `taur 0.1.0`; site download links (`site/lib`); TAUR install test; PLAN and this entry.
+- Released [v0.1.0](https://github.com/WeirdBrains/shotsmith/releases/tag/v0.1.0) with the vendored
+  `weirdnet-release` 0.5.1 (`cut --first`), following [docs/RELEASES.md](docs/RELEASES.md): tag `v0.1.0`
+  (release commit 4d3e0ab); `shotsmith-core`, `shotsmith-cli` and `shotsmith-editor` 0.1.0 on crates.io; 39
+  files plus `SHA256SUMS` on the GitHub release (`assets 0.1.0` all ok); the four Arch packages gpg-signed with
+  the WeirdBrains package key; `shotsmith-bin` 0.1.0-1 on TAUR; PKGBUILD, `.SRCINFO` and
+  `packaging/nix/release.json` carry the tarball sums (Nix workflow green).
+- Builds: the Release workflow (tag run 47557725310) on GitHub runners; FreeBSD and OpenBSD in
+  cross-platform-actions VMs (the arm64 VMs run emulated on x86 runners: about 30 minutes for FreeBSD and
+  75 to 110 for OpenBSD). OpenBSD's packaged Rust is older than `rust-version`, so the BSD script passes
+  `--ignore-rust-version`.
+- Verified: artifacts scanned for private details; tarball `--version` and a render of the example; the amd64
+  deb on Ubuntu 24.04; the x86_64 Arch package and `yay -S shotsmith-bin` from TAUR in an Arch container
+  (both programs' `--version`, `new` and `render`); every download page link resolves.
+- Not done: no minisign key (the minisign job skips); no Apple Developer ID or Windows code signing, as in the
+  sibling projects; the site tools (`site/tool/*.py`, `brand/tool/build.py`) are Python, which the shared
+  AGENTS.md now asks to avoid where Rust works.
+- Next release: `scripts/weirdnet-release/run --dry-run "Title"`, then steps 2 to 7 of the releases guide,
+  including `latestVersion` in `site/lib/site.dart`.
 
 ## 2026-12-05: milestone 4 done (localization, fastlane, store limits, fonts)
 

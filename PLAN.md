@@ -314,7 +314,7 @@ passing, and the work pushed to main.
   request); XLIFF import and export (Apple `.strings` landed in M5); canvas dragging for badges; mirroring offsets and
   panoramas for right-to-left locales.
 
-### M5: packaging and release
+### M5: packaging and release (done 2026-12-05, v0.1.0)
 
 - Release through the shared `weirdnet-release` tool (`release.toml`, vendored copy).
 - Platform matrix per the collective AGENTS.md: Linux x86_64 and aarch64 (tar.gz, Arch, deb, rpm,
@@ -323,6 +323,10 @@ passing, and the work pushed to main.
 - Man pages and shell completions in packages, `.desktop` entry and icon for the editor, website.
 - CI: fmt, clippy, tests on Linux; build smoke on the other platforms.
 - crates.io publishing of `shotsmith-core` and `shotsmith-cli`.
+- Shipped in [v0.1.0](https://github.com/WeirdBrains/shotsmith/releases/tag/v0.1.0): every platform above on
+  x86_64 and ARM64 (macOS Apple Silicon only), the editor on FreeBSD x86_64 too; `shotsmith-core`, `shotsmith-cli`
+  and `shotsmith-editor` on crates.io; `shotsmith-bin` on TAUR; Apple `.strings` and shell completions. Not signed
+  for macOS Gatekeeper or Windows SmartScreen, and no minisign signatures yet (no keys in the project).
 
 ## 6. Quality bar
 

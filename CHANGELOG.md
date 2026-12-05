@@ -4,6 +4,10 @@ All notable changes to Shotsmith are recorded here, in the [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Changed
+
+- Website download page links each platform's v0.1.0 files, the checksums, TAUR, Nix and crates.io installs.
+
 ## [0.1.0] - 2026-12-05
 
 ### Added

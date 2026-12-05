@@ -27,3 +27,13 @@ String repoFile(String path) => '$repoUrl/blob/main/$path';
 
 /// A folder in the repository on GitHub.
 String repoTree(String path) => '$repoUrl/tree/main/$path';
+
+/// The current release. Update with each release (docs/RELEASES.md step 7); the links on the download page are
+/// built from it and from the file names `scripts/dist-*.sh` write.
+const latestVersion = '0.1.0';
+
+/// A file attached to the latest GitHub release.
+String releaseFile(String name) => '$repoUrl/releases/download/v$latestVersion/$name';
+
+/// The latest release's file for a target triple, with its extension.
+String releaseArchive(String triple, String ext) => releaseFile('shotsmith-$latestVersion-$triple.$ext');

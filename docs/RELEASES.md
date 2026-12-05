@@ -58,6 +58,7 @@ in the public repo).
 6. `scripts/weirdnet-release/run taur X.Y.Z --dry-run`, then without `--dry-run`, publishes the recipe to
    TAUR. Install it with `yay --aururl https://pkg.taur.weirdbrains.com --aurrpcurl
    'https://pkg.taur.weirdbrains.com/rpc?' -S shotsmith-bin`.
-7. Check the website's download page (it links the latest release's files by name).
+7. Set `latestVersion` in `site/lib/site.dart`; the download page links that release's files by name. Check
+   every link resolves after the Pages deploy.
 
 The first release (0.1.0) used `--first`, which releases the version already in the files.
