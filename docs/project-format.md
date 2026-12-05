@@ -140,6 +140,18 @@ weights use the nearest. `align` is `left`, `center` or `right`.
   renders at. Without it a screen renders at every size except the opt-in ones. The Play feature graphic
   (`play-feature`) is opt-in: it renders only for screens that name it, because a listing has one feature
   graphic, not one per screen.
+- `by_locale`: what changes in one locale, by locale code. Each entry may set `screenshot` and `group`
+  (the app's UI in that language; same forms as above, replacing the screen's), `background`
+  (replacing it), and `shot` and `text` (applied field by field on top of the screen's own `shot` and
+  `text`). Anything not set is the screen's. An entry for a locale the project does not export is
+  reported, and its screenshots must cover every size the screen renders at, like the screen's own.
+
+```json
+"by_locale": {
+  "de": { "screenshot": "assets/de/phone-activity.png", "text": { "scale": 0.9 } },
+  "ar": { "screenshot": { "phone": "assets/ar/phone.png", "tablet": "assets/ar/tablet.png" } }
+}
+```
 
 ## Validation
 

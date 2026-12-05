@@ -719,6 +719,64 @@ pub struct Screen {
     /// adjacent store images). `1`, the default, is an ordinary screen.
     #[serde(default = "one_screen", skip_serializing_if = "is_one_screen")]
     pub panorama: u32,
+    /// What changes in one locale, by locale code: its own screenshots (the app's UI in that language),
+    /// background, and screenshot and text adjustments.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub by_locale: BTreeMap<String, LocaleOverride>,
+}
+
+/// A screen's changes for one locale. Absent fields keep the screen's own value; `shot` and `text`
+/// are applied field by field on top of the screen's overrides.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocaleOverride {
+    /// The screenshot in this locale.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screenshot: Option<ScreenshotRef>,
+    /// The group screenshots in this locale.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<Vec<ScreenshotRef>>,
+    /// The background in this locale.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<Background>,
+    /// Screenshot style changes in this locale.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shot: Option<ShotOverride>,
+    /// Text nudge and scale changes in this locale.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<TextOverride>,
+}
+
+impl LocaleOverride {
+    /// True when nothing is overridden.
+    pub fn is_empty(&self) -> bool {
+        *self == LocaleOverride::default()
+    }
+}
+
+impl ShotOverride {
+    /// These overrides with `o`'s set fields on top.
+    pub fn merged(&self, o: &ShotOverride) -> ShotOverride {
+        ShotOverride {
+            padding: o.padding.or(self.padding),
+            radius: o.radius.or(self.radius),
+            shadow: o.shadow.or(self.shadow),
+            bleed: o.bleed.or(self.bleed),
+            offset_x: o.offset_x.or(self.offset_x),
+            offset_y: o.offset_y.or(self.offset_y),
+            scale: o.scale.or(self.scale),
+            rotation: o.rotation.or(self.rotation),
+            frame: o.frame.clone().or_else(|| self.frame.clone()),
+            arrangement: o.arrangement.or(self.arrangement),
+        }
+    }
+}
+
+impl TextOverride {
+    /// These overrides with `o`'s set fields on top.
+    pub fn merged(&self, o: &TextOverride) -> TextOverride {
+        TextOverride { offset_x: o.offset_x.or(self.offset_x), offset_y: o.offset_y.or(self.offset_y), scale: o.scale.or(self.scale) }
+    }
 }
 
 fn one_screen() -> u32 {
@@ -746,12 +804,37 @@ impl Screen {
             text: None,
             sizes: None,
             panorama: 1,
+            by_locale: BTreeMap::new(),
         }
     }
 
     /// The template's text block with this screen's override applied.
     pub fn text_block(&self, template: &Template) -> TextBlock {
         template.text.with_override(&self.text.unwrap_or_default())
+    }
+
+    /// The screen as it renders in `locale`: its `by_locale` entry for that locale applied (and every
+    /// `by_locale` entry dropped). Borrowed when the locale has no entry.
+    pub fn for_locale(&self, locale: &str) -> std::borrow::Cow<'_, Screen> {
+        let Some(o) = self.by_locale.get(locale) else { return std::borrow::Cow::Borrowed(self) };
+        let mut s = self.clone();
+        s.by_locale.clear();
+        if let Some(v) = &o.screenshot {
+            s.screenshot = v.clone();
+        }
+        if let Some(v) = &o.group {
+            s.group = v.clone();
+        }
+        if let Some(v) = &o.background {
+            s.background = Some(v.clone());
+        }
+        if let Some(v) = &o.shot {
+            s.shot = Some(s.shot.unwrap_or_default().merged(v));
+        }
+        if let Some(v) = &o.text {
+            s.text = Some(s.text.unwrap_or_default().merged(v));
+        }
+        std::borrow::Cow::Owned(s)
     }
 
     /// The template's screenshot style with this screen's override applied.
@@ -887,6 +970,16 @@ impl Project {
             if let Some(path) = s.shot.as_ref().and_then(|o| o.frame.as_ref()).and_then(|f| f.path.as_deref()) {
                 paths.push(path);
             }
+            for o in s.by_locale.values() {
+                paths.extend(o.screenshot.iter().flat_map(ScreenshotRef::paths));
+                paths.extend(o.group.iter().flatten().flat_map(ScreenshotRef::paths));
+                if let Some(Background::Image { path, .. }) = &o.background {
+                    paths.push(path);
+                }
+                if let Some(path) = o.shot.as_ref().and_then(|o| o.frame.as_ref()).and_then(|f| f.path.as_deref()) {
+                    paths.push(path);
+                }
+            }
         }
         if let Background::Image { path, .. } = &self.template.background {
             paths.push(path);
@@ -992,22 +1085,34 @@ impl Project {
             if s.text.is_some() {
                 Self::validate_text_nudge(&s.text_block(&self.template), &at, &mut out);
             }
-            // Every size the screen renders at needs a screenshot.
-            for size in sizes::CATALOG.iter().filter(|z| s.applies_to(z)) {
-                let wanted = self.export.sizes.is_empty() && size.default || self.export.sizes.iter().any(|x| x == size.id) || s.sizes.is_some();
-                if wanted && s.group.iter().any(|g| g.resolve(size).is_none()) {
-                    warn(&mut out, format!("{at}: a group screenshot has no entry for size {} and is left out there", size.id));
+            self.validate_screenshots(s, &at, &mut out);
+            for (loc, o) in &s.by_locale {
+                let at = format!("{at} in {loc}");
+                if !valid_locale(loc) {
+                    err(&mut out, format!("{at}: {loc:?} is not a valid locale code"));
+                } else if !self.export_locales().contains(loc) {
+                    warn(&mut out, format!("{at}: {loc:?} is not one of the project's locales, so this entry is never used"));
                 }
-                if wanted && s.screenshot.resolve(size).is_none() {
-                    warn(
-                        &mut out,
-                        format!(
-                            "{at}: no screenshot for size {} (class {}); add a \"{}\" or \"default\" entry",
-                            size.id,
-                            size.class.name(),
-                            size.class.name()
-                        ),
-                    );
+                for p in o.screenshot.iter().chain(o.group.iter().flatten()).flat_map(ScreenshotRef::paths) {
+                    if let Err(m) = check_asset_path(p) {
+                        err(&mut out, format!("{at}: {m}"));
+                    }
+                }
+                if o.group.as_ref().is_some_and(|g| g.len() > MAX_GROUP) {
+                    err(&mut out, format!("{at}: group has more than {MAX_GROUP} screenshots"));
+                }
+                if let Some(bg) = &o.background {
+                    self.validate_background(bg, &format!("{at} background"), &mut out);
+                }
+                let m = s.for_locale(loc);
+                if o.shot.is_some() {
+                    Self::validate_shot(&m.shot_style(&self.template), &at, &mut out);
+                }
+                if o.text.is_some() {
+                    Self::validate_text_nudge(&m.text_block(&self.template), &at, &mut out);
+                }
+                if o.screenshot.is_some() || o.group.is_some() {
+                    self.validate_screenshots(&m, &at, &mut out);
                 }
             }
             if s.headline.is_empty() && s.subtitle.is_empty() {
@@ -1095,6 +1200,26 @@ impl Project {
         }
         Self::validate_text_nudge(&t.text, at, out);
         Self::validate_shot(&t.shot, at, out);
+    }
+
+    /// Every size the screen renders at needs a screenshot.
+    fn validate_screenshots(&self, s: &Screen, at: &str, out: &mut Vec<Issue>) {
+        for size in sizes::CATALOG.iter().filter(|z| s.applies_to(z)) {
+            let wanted = self.export.sizes.is_empty() && size.default || self.export.sizes.iter().any(|x| x == size.id) || s.sizes.is_some();
+            if wanted && s.group.iter().any(|g| g.resolve(size).is_none()) {
+                out.push(Issue {
+                    severity: Severity::Warning,
+                    message: format!("{at}: a group screenshot has no entry for size {} and is left out there", size.id),
+                });
+            }
+            if wanted && s.screenshot.resolve(size).is_none() {
+                let c = size.class.name();
+                out.push(Issue {
+                    severity: Severity::Warning,
+                    message: format!("{at}: no screenshot for size {} (class {c}); add a \"{c}\" or \"default\" entry", size.id),
+                });
+            }
+        }
     }
 
     fn validate_text_nudge(t: &TextBlock, at: &str, out: &mut Vec<Issue>) {
@@ -1234,6 +1359,7 @@ mod tests {
             text: None,
             sizes: None,
             panorama: 1,
+            by_locale: BTreeMap::new(),
         });
         p
     }

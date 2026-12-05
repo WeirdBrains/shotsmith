@@ -518,3 +518,25 @@ fn translations_window_exports_and_imports_text() {
     settle(&mut h);
     assert!(h.state().text_window.missing_only);
 }
+
+#[test]
+fn a_screen_gets_its_own_screenshot_in_another_locale() {
+    let extra = tempfile::tempdir().unwrap();
+    let de_png = extra.path().join("today-de.png");
+    write_png(&de_png, 400, 800);
+    let (_d, _proj, mut h) = opened(ScriptedDialogs { images: vec![vec![de_png]], ..Default::default() });
+    assert!(h.query_by_label("Use a de screenshot\u{2026}").is_none(), "only shown for a non-default locale");
+    h.state_mut().locale = "de".into();
+    settle(&mut h);
+    h.get_by_label("Use a de screenshot\u{2026}").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Use a de screenshot\u{2026}").click();
+    settle(&mut h);
+    let s = &h.state().project().unwrap().screens[0];
+    assert_eq!(s.by_locale["de"].screenshot, Some(shotsmith_core::project::ScreenshotRef::Path("assets/today-de.png".into())));
+    h.get_by_label("Use the en screenshot").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Use the en screenshot").click();
+    settle(&mut h);
+    assert!(h.state().project().unwrap().screens[0].by_locale.is_empty());
+}

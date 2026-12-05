@@ -26,6 +26,8 @@ enum Ask {
     GroupShot(Option<usize>),
     /// Open the translations window.
     Translations,
+    /// The current screen's own screenshot in the canvas locale.
+    LocaleScreenshot,
 }
 
 /// Draws the inspector.
@@ -108,6 +110,16 @@ fn answer(ed: &mut Editor, a: Ask) {
         }
         Ask::FrameWindow => ed.frame_window.open = true,
         Ask::Translations => ed.text_window.open = true,
+        Ask::LocaleScreenshot => {
+            let locale = ed.locale.clone();
+            let files = ed.dialogs.pick_images(&format!("Choose the {locale} screenshot"), start.as_deref(), false);
+            if let Some(rel) = files.first().and_then(|f| ed.import_image(f)) {
+                let i = ed.screen;
+                if let Some(s) = ed.doc.as_mut().and_then(|d| d.project.screens.get_mut(i)) {
+                    edit::set_locale_screenshot(s, &locale, Some(&rel));
+                }
+            }
+        }
         Ask::GroupShot(k) => {
             let files = ed.dialogs.pick_images("Choose a screenshot for the group", start.as_deref(), false);
             if let Some(rel) = files.first().and_then(|f| ed.import_image(f)) {
@@ -584,6 +596,23 @@ fn screen(ui: &mut Ui, p: &mut Project, i: usize, locale: &str, asks: &mut Vec<A
             }
         }
     });
+    if locale != default_locale {
+        ui.label(egui::RichText::new(format!("Screenshot in {locale}")).strong());
+        let own = s.by_locale.get(locale).and_then(|o| o.screenshot.as_ref()).map(|r| r.paths().join(", "));
+        ui.horizontal_wrapped(|ui| {
+            match &own {
+                Some(p) => ui.monospace(p),
+                None => ui.label(egui::RichText::new(format!("same as {default_locale}")).weak()),
+            };
+            if ui.small_button(format!("Use a {locale} screenshot\u{2026}")).clicked() {
+                asks.push(Ask::LocaleScreenshot);
+            }
+            if own.is_some() && ui.small_button(format!("Use the {default_locale} screenshot")).clicked() {
+                edit::set_locale_screenshot(s, locale, None);
+            }
+        });
+        note(ui, "The app in this language: used at every size in this locale");
+    }
     ui.label(egui::RichText::new("Group").strong());
     let mut remove = None;
     for (k, g) in s.group.iter().enumerate() {

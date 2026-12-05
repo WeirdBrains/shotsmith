@@ -86,6 +86,7 @@ Text styles (font, weight, size, color, alignment, line height) and the layout a
 - **Headline** and **Subtitle**: font family (the bundled Inter or a project font), weight, size, color,
   alignment and line height; and the text block's offset and scale.
 - **Screen**: id, headline and subtitle in the current locale (empty fields show the fallback text),
+  in a locale other than the default its own screenshot for that locale (**Use a LOCALE screenshot…**),
   the sizes the screen renders at, and its screenshots: one for all sizes, or one per size class
   (`phone`, `tablet`, `wide`), each replaceable; and its **group**: up to two more screenshots shown
   with it (add, replace, remove). With a group, the Screenshot section has an **Arrangement** choice:

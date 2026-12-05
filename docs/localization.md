@@ -37,6 +37,20 @@ shotsmith render my-listing --locale en,de
 
 Asking for a locale that is not in the project is an error.
 
+## Per-locale screenshots and adjustments
+
+A screen's `by_locale` entry changes it in one locale: a screenshot of the app in that language, its own
+group or background, or a nudge (`shot` or `text` offsets and scale) for a longer translation. Unset fields
+keep the screen's values. See the [project format](project-format.md#screens).
+
+```json
+"by_locale": { "de": { "screenshot": "assets/de/phone-today.png", "text": { "scale": 0.92 } } }
+```
+
+In the editor, switch the canvas to a locale other than the default: the Screen section shows
+**Screenshot in LOCALE** with **Use a LOCALE screenshot…** (one image for every size in that locale) and
+**Use the DEFAULT screenshot** to go back. Removing a locale removes its entries.
+
 ## Translating: text export and import
 
 Hand translators a file instead of the project. Every string has a key, `SCREEN.FIELD`
@@ -90,4 +104,4 @@ set `family` in the template's text styles. See [Rendering](rendering.md).
 
 ## Not yet
 
-Per-locale screenshots, right-to-left layout checks and the fastlane folder layout are planned for milestone 4 in [PLAN.md](../PLAN.md).
+Right-to-left layout checks and the fastlane folder layout are planned for milestone 4 in [PLAN.md](../PLAN.md).

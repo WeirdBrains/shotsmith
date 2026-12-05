@@ -94,6 +94,7 @@ pub fn example_project(name: &str) -> Project {
             // The first screen is also the Play feature graphic.
             sizes: (i == 0).then(|| vec!["app-store".into(), "play-store".into()]),
             panorama: 1,
+            by_locale: BTreeMap::new(),
         });
     }
     // A hero image of three screens fanned out on the first screen.

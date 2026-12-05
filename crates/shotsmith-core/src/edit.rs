@@ -408,8 +408,19 @@ pub fn remove_locale(project: &mut Project, code: &str) -> bool {
                 m.remove(code);
             }
         }
+        s.by_locale.remove(code);
     }
     true
+}
+
+/// Gives `screen` its own screenshot (one file for every size) in `locale`, or with `None` goes back to
+/// the screen's own screenshot there. An entry left with nothing in it is removed.
+pub fn set_locale_screenshot(screen: &mut Screen, locale: &str, path: Option<&str>) {
+    let o = screen.by_locale.entry(locale.to_string()).or_default();
+    o.screenshot = path.map(|p| ScreenshotRef::Path(p.to_string()));
+    if o.is_empty() {
+        screen.by_locale.remove(locale);
+    }
 }
 
 #[cfg(test)]

@@ -69,6 +69,7 @@ impl<'a> Renderer<'a> {
         let me = project.screens.iter().position(|s| s.id == screen.id);
         let Some((me, range)) = me.and_then(|i| project.panorama_range(i).map(|r| (i, r))) else { return Ok(scene) };
         let lead = &project.screens[range.start];
+        let lead = lead.for_locale(locale);
         scene.background = layout::scene_background(&ctx, lead.background.as_ref().unwrap_or(&project.template.background))?;
         scene.span = Some(Span { x0: (me - range.start) * width as usize, width: range.len() * width as usize });
         let canvas = Rect { x: 0.0, y: 0.0, w: width as f32, h: height as f32 };

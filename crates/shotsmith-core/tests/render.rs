@@ -6,7 +6,9 @@ use std::sync::Arc;
 use image::{GenericImageView, RgbImage, Rgba, RgbaImage};
 use shotsmith_core::color::Color;
 use shotsmith_core::export::{self, ExportOptions};
-use shotsmith_core::project::{Background, Bleed, Frame, FrameKind, Localized, Project, Screen, ScreenshotRef, Severity, Shadow, ShotOverride, Stop};
+use shotsmith_core::project::{
+    Background, Bleed, Frame, FrameKind, LocaleOverride, Localized, Project, Screen, ScreenshotRef, Severity, Shadow, ShotOverride, Stop,
+};
 use shotsmith_core::sizes;
 use shotsmith_core::{Assets, Renderer, encode_png};
 
@@ -36,6 +38,7 @@ fn fixture() -> (tempfile::TempDir, Project) {
         text: None,
         sizes: Some(vec!["app-store".into(), "play-store".into()]),
         panorama: 1,
+        by_locale: Default::default(),
     });
     (dir, p)
 }
@@ -528,4 +531,44 @@ fn a_panorama_shares_one_background_and_screenshots_cross_the_seam() {
     p.screens[0].panorama = 2;
     p.screens[1].panorama = 2;
     assert!(p.validate(None).iter().any(|i| i.message.contains("cannot start another")));
+}
+
+#[test]
+fn a_locale_can_have_its_own_screenshot_background_and_nudges() {
+    let (dir, mut p) = fixture();
+    p.locales = vec!["en".into(), "de".into()];
+    RgbaImage::from_pixel(400, 800, Rgba([0, 255, 0, 255])).save(dir.path().join("assets/shot-de.png")).unwrap();
+    p.screens[0].by_locale.insert(
+        "de".into(),
+        LocaleOverride {
+            screenshot: Some(ScreenshotRef::Path("assets/shot-de.png".into())),
+            background: Some(Background::Solid { color: Color::rgb(255, 255, 0) }),
+            shot: Some(ShotOverride { offset_x: Some(50.0), ..Default::default() }),
+            ..Default::default()
+        },
+    );
+    let en = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    let de = render(dir.path(), &p, "ios-iphone-6.9", "de");
+    assert_eq!(px(&en, 660, 1434), RED);
+    assert_eq!(px(&en, 5, 5), [0, 0, 255]);
+    assert_eq!(px(&de, 660, 1434), [0, 255, 0], "the German screenshot");
+    assert_eq!(px(&de, 5, 5), [255, 255, 0], "the German background");
+    // Offset 50 units = 66 px to the right: the left edge moves from 132 to 198.
+    assert_eq!(px(&de, 132 + 30, 1434), [255, 255, 0]);
+    assert_eq!(px(&de, 198 + 3, 1434), [0, 255, 0]);
+    assert!(p.validate(Some(dir.path())).iter().all(|i| i.severity != Severity::Error), "{:?}", p.validate(Some(dir.path())));
+    assert!(p.asset_paths().contains(&"assets/shot-de.png"));
+    // Unknown locale, a missing file and a class map without the needed class are reported.
+    p.screens[0]
+        .by_locale
+        .insert("fr".into(), LocaleOverride { screenshot: Some(ScreenshotRef::Path("assets/nope.png".into())), ..Default::default() });
+    p.screens[0].by_locale.get_mut("de").unwrap().screenshot =
+        Some(ScreenshotRef::ByClass([("tablet".to_string(), "assets/shot-de.png".to_string())].into()));
+    let issues: Vec<String> = p.validate(Some(dir.path())).iter().map(|i| i.to_string()).collect();
+    assert!(issues.iter().any(|i| i.contains("in fr") && i.contains("not one of the project's locales")), "{issues:?}");
+    assert!(issues.iter().any(|i| i.contains("assets/nope.png")), "{issues:?}");
+    assert!(issues.iter().any(|i| i.contains("in de: no screenshot for size ios-iphone-6.9")), "{issues:?}");
+    // JSON round trip.
+    let back: Project = serde_json::from_str(&p.to_json()).unwrap();
+    assert_eq!(back.screens[0].by_locale, p.screens[0].by_locale);
 }

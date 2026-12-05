@@ -229,6 +229,8 @@ fn place_shot(region: Rect, padding: f32, aspect: f32, bleed: Bleed, anchor_end:
 /// Lays out one image: `screen` at `size` (or at `width` x `height` for previews) in `locale`.
 pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: &SizeSpec, width: u32, height: u32, locale: &str) -> Result<Scene> {
     let project = ctx.project;
+    let localized = screen.for_locale(locale);
+    let screen: &Screen = &localized;
     let t = &project.template;
     let layout_kind = resolve_layout(t.layout, width, height);
     let (wf, hf) = (width as f32, height as f32);
