@@ -311,7 +311,7 @@ passing, and the work pushed to main.
   Hebrew, Devanagari, Bengali, Tamil, Thai, Japanese, Korean and Chinese on request, verified against
   pinned checksums, with licenses and sources recorded.
 - Deferred: the template library and `new --template NAME` (moves to M5 with packaging, or sooner on
-  request); XLIFF and Apple `.strings` import and export; canvas dragging for badges; mirroring offsets and
+  request); XLIFF import and export (Apple `.strings` landed in M5); canvas dragging for badges; mirroring offsets and
   panoramas for right-to-left locales.
 
 ### M5: packaging and release

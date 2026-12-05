@@ -89,7 +89,9 @@ fn export(ed: &mut Editor) {
     let Some(doc) = ed.doc.as_ref() else { return };
     let Some(path) = ed.dialogs.save_text(Some(doc.dir())) else { return };
     let format = Format::from_path(&path).unwrap_or(Format::Csv);
-    let filter = ExportFilter { locale: None, missing: ed.text_window.missing_only };
+    // A .strings file holds one locale: the one shown on the canvas.
+    let locale = (format == Format::Strings).then(|| ed.locale.clone());
+    let filter = ExportFilter { locale, missing: ed.text_window.missing_only };
     match strings::export(&doc.project, format, &filter).map_err(|e| e.to_string()).and_then(|t| std::fs::write(&path, t).map_err(|e| e.to_string()))
     {
         Ok(()) => ed.say(format!("Exported text to {}", path.display())),
@@ -101,15 +103,15 @@ fn import(ed: &mut Editor) {
     let start = ed.doc.as_ref().map(|d| d.dir().to_path_buf());
     let Some(path) = ed.dialogs.open_text(start.as_deref()) else { return };
     let Some(format) = Format::from_path(&path) else {
-        ed.complain(format!("{}: choose a .csv or .json file", path.display()));
+        ed.complain(format!("{}: choose a .csv, .json or .strings file", path.display()));
         return;
     };
-    let data = match std::fs::read_to_string(&path) {
+    let data = match std::fs::read(&path).map_err(|e| e.to_string()).and_then(|b| strings::decode(&b).map_err(|e| e.to_string())) {
         Ok(d) => d,
         Err(e) => return ed.complain(format!("Could not read {}: {e}", path.display())),
     };
-    // A flat JSON file (key to text) is in the locale shown on the canvas.
-    let locale = ed.locale.clone();
+    // A flat JSON or .strings file is in the locale shown on the canvas, unless it sits in a LOCALE.lproj folder.
+    let locale = strings::locale_from_path(&path).filter(|_| format == Format::Strings).unwrap_or_else(|| ed.locale.clone());
     let Some(doc) = ed.doc.as_mut() else { return };
     match strings::import(&mut doc.project, &data, format, Some(&locale)) {
         Ok(r) => {

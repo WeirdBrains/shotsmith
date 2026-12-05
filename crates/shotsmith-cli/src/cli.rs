@@ -43,16 +43,16 @@ pub enum Command {
         long_about = "Lists every size Shotsmith can export with its store, pixel size, device class and whether it is in the default set, followed by the official pages the sizes were checked against and the date."
     )]
     Sizes(SizesArgs),
-    /// Write the project's text to a CSV or JSON file for translators.
+    /// Write the project's text to a CSV, JSON or Apple .strings file for translators.
     #[command(
         name = "export-text",
-        long_about = "Writes every headline, subtitle and badge text of the project to a file for translators, keyed SCREEN.FIELD (today.headline, today.badge-1). CSV has a header row (key, then the default locale and every other locale) and one row per string. JSON maps each key to an object of locale to text; with --locale it maps each key straight to that locale's text, the flat shape most translation tools read. The format follows the file extension, or --format. Without --out the text goes to standard output."
+        long_about = "Writes every headline, subtitle and badge text of the project to a file for translators, keyed SCREEN.FIELD (today.headline, today.badge-1). CSV has a header row (key, then the default locale and every other locale) and one row per string. JSON maps each key to an object of locale to text; with --locale it maps each key straight to that locale's text, the flat shape most translation tools read. An Apple .strings file holds one locale (the default, or --locale) as \"KEY\" = \"text\"; lines. The format follows the file extension, or --format. Without --out the text goes to standard output."
     )]
     ExportText(ExportTextArgs),
-    /// Read translated text from a CSV or JSON file into the project.
+    /// Read translated text from a CSV, JSON or Apple .strings file into the project.
     #[command(
         name = "import-text",
-        long_about = "Reads a file written by export-text (or edited by a translator) and sets each string it has. Empty cells are skipped, so a partial translation never removes text. Locales the project does not have yet are added. Keys that match no screen are listed and ignored. A flat JSON file (key to text) needs --locale. The project file is rewritten unless --dry-run is given."
+        long_about = "Reads a file written by export-text (or edited by a translator) and sets each string it has. Empty cells are skipped, so a partial translation never removes text. Locales the project does not have yet are added. Keys that match no screen are listed and ignored. A flat JSON file (key to text) needs --locale, and so does a .strings file unless it sits in an Xcode LOCALE.lproj folder. .strings files may be UTF-8 or UTF-16. The project file is rewritten unless --dry-run is given."
     )]
     ImportText(ImportTextArgs),
     /// List the recommended fonts for scripts the bundled font does not cover.
@@ -71,6 +71,11 @@ pub enum Command {
         long_about = "Checks a folder written by render (OUT/STORE/SIZE/LOCALE/*.png) against what App Store Connect and Google Play accept: the pixel size for each device, no alpha channel, file size (Play: 8 MB, feature graphic 15 MB) and how many images each device and locale has (App Store 1 to 10, Play phone 2 to 8, Play tablets 4 to 8, one feature graphic). Wrong sizes, alpha and oversize files are errors and make the command fail; a count outside the limits is a warning, which fails it too with --strict."
     )]
     Check(CheckArgs),
+    /// Print a shell completion script.
+    #[command(
+        long_about = "Prints the completion script for SHELL (bash, zsh, fish, elvish or powershell) to standard output, or with --out writes it into DIR under the name that shell expects (shotsmith.bash, _shotsmith, shotsmith.fish). The Linux packages install them already."
+    )]
+    Completions(CompletionsArgs),
     /// Write the man pages (maintainers).
     #[command(hide = true)]
     Man(ManArgs),
@@ -152,10 +157,10 @@ pub struct ExportTextArgs {
     /// File to write. Default: standard output.
     #[arg(short, long, value_name = "FILE")]
     pub out: Option<PathBuf>,
-    /// csv or json. Default: from the --out extension, else csv.
+    /// csv, json or strings. Default: from the --out extension, else csv.
     #[arg(short, long, value_name = "FORMAT")]
     pub format: Option<String>,
-    /// Only this locale: a flat JSON file, or a CSV with the default locale's text next to it for reference.
+    /// Only this locale: a flat JSON or .strings file, or a CSV with the default locale's text next to it for reference.
     #[arg(short, long, value_name = "LOCALE")]
     pub locale: Option<String>,
     /// Only strings that still need a translation (in --locale, or in any locale).
@@ -168,17 +173,28 @@ pub struct ExportTextArgs {
 pub struct ImportTextArgs {
     /// The project file, or a directory containing shotsmith.json.
     pub project: PathBuf,
-    /// The CSV or JSON file to read.
+    /// The CSV, JSON or .strings file to read.
     pub file: PathBuf,
-    /// csv or json. Default: from the file extension.
+    /// csv, json or strings. Default: from the file extension.
     #[arg(short, long, value_name = "FORMAT")]
     pub format: Option<String>,
-    /// The locale of a flat JSON file (key to text).
+    /// The locale of a flat JSON or .strings file. Default for .strings: from a LOCALE.lproj folder.
     #[arg(short, long, value_name = "LOCALE")]
     pub locale: Option<String>,
     /// Report what would change without writing the project file.
     #[arg(long)]
     pub dry_run: bool,
+}
+
+/// Arguments of `completions`.
+#[derive(Args, Debug)]
+pub struct CompletionsArgs {
+    /// The shell.
+    #[arg(value_enum)]
+    pub shell: clap_complete::Shell,
+    /// Write the script into this directory instead of standard output.
+    #[arg(long, value_name = "DIR")]
+    pub out: Option<PathBuf>,
 }
 
 /// Arguments of `fonts`.

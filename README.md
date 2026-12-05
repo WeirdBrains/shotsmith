@@ -47,7 +47,7 @@ shotsmith render my-listing/shotsmith.json --out out
 - `shotsmith render ... --size play-feature --locale de` renders a subset.
 - `shotsmith render ... --layout fastlane --out my-app` writes the folders fastlane's `deliver` and `supply` upload from.
 - `shotsmith check out` checks rendered images against the stores' size, alpha, file-size and count limits.
-- `shotsmith export-text` and `import-text` round-trip the text through CSV or JSON for translators.
+- `shotsmith export-text` and `import-text` round-trip the text through CSV, JSON or Apple `.strings` for translators.
 
 ## Documentation
 

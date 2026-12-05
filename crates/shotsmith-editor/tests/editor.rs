@@ -644,6 +644,35 @@ fn translations_window_exports_and_imports_text() {
 }
 
 #[test]
+fn translations_window_reads_and_writes_apple_strings() {
+    let out = tempfile::tempdir().unwrap();
+    let en = out.path().join("Localizable.strings");
+    let fr = out.path().join("fr.lproj/Localizable.strings");
+    std::fs::create_dir_all(fr.parent().unwrap()).unwrap();
+    std::fs::write(&fr, "/* from Xcode */\n\"today.headline\" = \"Votre journ\\U00e9e\";\n").unwrap();
+    let (_d, _proj, mut h) = opened(ScriptedDialogs { texts: vec![en.clone(), fr.clone()], ..Default::default() });
+    h.get_by_label("Project").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Project").click();
+    settle(&mut h);
+    h.get_by_label("Translations\u{2026}").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Translations\u{2026}").click();
+    settle(&mut h);
+    // Exported in the locale on the canvas (en), one line per string.
+    h.get_by_label("Export text\u{2026}").click();
+    settle(&mut h);
+    let text = std::fs::read_to_string(&en).unwrap();
+    assert!(text.contains("\"today.headline\" = \""), "{text}");
+    assert!(!text.contains("key,en"), "{text}");
+    // Imported from fr.lproj: the folder names the locale.
+    h.get_by_label("Import text\u{2026}").click();
+    settle(&mut h);
+    let p = h.state().project().unwrap();
+    assert_eq!(p.screens[0].headline.get("fr", "en"), Some("Votre journée"));
+}
+
+#[test]
 fn a_screen_gets_its_own_screenshot_in_another_locale() {
     let extra = tempfile::tempdir().unwrap();
     let de_png = extra.path().join("today-de.png");

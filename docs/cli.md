@@ -69,13 +69,13 @@ checked against, with the date ([Store sizes](store-sizes.md)). `--store app-sto
 
 ### `shotsmith export-text PROJECT`
 
-Writes every headline, subtitle and badge text for translators as CSV or JSON ([Localization](localization.md#translating-text-export-and-import)).
+Writes every headline, subtitle and badge text for translators as CSV, JSON or Apple `.strings` ([Localization](localization.md#translating-text-export-and-import)).
 
 | Option | Meaning |
 |---|---|
 | `-o, --out FILE` | File to write. Default: standard output |
-| `-f, --format FORMAT` | `csv` or `json`. Default: from the `--out` extension, else `csv` |
-| `-l, --locale LOCALE` | Only this locale: flat JSON, or CSV with the default locale for reference |
+| `-f, --format FORMAT` | `csv`, `json` or `strings`. Default: from the `--out` extension, else `csv` |
+| `-l, --locale LOCALE` | Only this locale: flat JSON or `.strings` (default locale otherwise), or CSV with the default locale for reference |
 | `--missing` | Only strings that still need a translation |
 
 ### `shotsmith import-text PROJECT FILE`
@@ -85,9 +85,20 @@ unknown keys are reported and ignored.
 
 | Option | Meaning |
 |---|---|
-| `-f, --format FORMAT` | `csv` or `json`. Default: from the file extension |
-| `-l, --locale LOCALE` | The locale of a flat JSON file |
+| `-f, --format FORMAT` | `csv`, `json` or `strings`. Default: from the file extension |
+| `-l, --locale LOCALE` | The locale of a flat JSON or `.strings` file (a `.strings` file in `LOCALE.lproj` names its own) |
 | `--dry-run` | Report what would change; write nothing |
+
+### `shotsmith completions SHELL`
+
+Prints the completion script for `bash`, `zsh`, `fish`, `elvish` or `powershell`. With `--out DIR` it writes
+the file under the name that shell looks for (`shotsmith.bash`, `_shotsmith`, `shotsmith.fish`). The Linux
+packages already install the bash, zsh and fish scripts.
+
+```sh
+shotsmith completions bash > ~/.local/share/bash-completion/completions/shotsmith
+shotsmith completions zsh --out ~/.zfunc
+```
 
 ## Exit status
 

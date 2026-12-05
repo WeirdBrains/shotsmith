@@ -38,9 +38,12 @@ fn examples(name: &str) -> &'static str {
             "shotsmith export\\-text my\\-listing \\-\\-out text.csv\nshotsmith export\\-text my\\-listing \\-\\-locale fr \\-\\-missing \\-\\-out fr.json"
         }
         "import-text" => {
-            "shotsmith import\\-text my\\-listing text.csv\nshotsmith import\\-text my\\-listing fr.json \\-\\-locale fr \\-\\-dry\\-run"
+            "shotsmith import\\-text my\\-listing text.csv\nshotsmith import\\-text my\\-listing fr.json \\-\\-locale fr \\-\\-dry\\-run\nshotsmith import\\-text my\\-listing ios/fr.lproj/Localizable.strings"
         }
         "fonts" => "shotsmith fonts\nshotsmith fonts my\\-listing",
+        "completions" => {
+            "shotsmith completions bash > ~/.local/share/bash\\-completion/completions/shotsmith\nshotsmith completions zsh \\-\\-out ~/.zfunc"
+        }
         "add-font" => "shotsmith add\\-font my\\-listing arabic\nshotsmith add\\-font my\\-listing jp \\-\\-mirror ~/fonts",
         "check" => "shotsmith check out\nshotsmith check out \\-\\-strict",
         "sizes" => "shotsmith sizes \\-\\-store play\\-store\nshotsmith sizes \\-\\-json",

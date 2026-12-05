@@ -4,7 +4,7 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
 .SH NAME
-shotsmith\-import\-text \- Read translated text from a CSV or JSON file into the project
+shotsmith\-import\-text \- Read translated text from a CSV, JSON or Apple .strings file into the project
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
 .SH SYNOPSIS
@@ -12,16 +12,16 @@ shotsmith\-import\-text \- Read translated text from a CSV or JSON file into the
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
 .SH DESCRIPTION
-Reads a file written by export\-text (or edited by a translator) and sets each string it has. Empty cells are skipped, so a partial translation never removes text. Locales the project does not have yet are added. Keys that match no screen are listed and ignored. A flat JSON file (key to text) needs \-\-locale. The project file is rewritten unless \-\-dry\-run is given.
+Reads a file written by export\-text (or edited by a translator) and sets each string it has. Empty cells are skipped, so a partial translation never removes text. Locales the project does not have yet are added. Keys that match no screen are listed and ignored. A flat JSON file (key to text) needs \-\-locale, and so does a .strings file unless it sits in an Xcode LOCALE.lproj folder. .strings files may be UTF\-8 or UTF\-16. The project file is rewritten unless \-\-dry\-run is given.
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
 .SH OPTIONS
 .TP
 \fB\-f\fR, \fB\-\-format\fR \fI<FORMAT>\fR
-csv or json. Default: from the file extension
+csv, json or strings. Default: from the file extension
 .TP
 \fB\-l\fR, \fB\-\-locale\fR \fI<LOCALE>\fR
-The locale of a flat JSON file (key to text)
+The locale of a flat JSON or .strings file. Default for .strings: from a LOCALE.lproj folder
 .TP
 \fB\-\-dry\-run\fR
 Report what would change without writing the project file
@@ -36,13 +36,14 @@ Print version
 The project file, or a directory containing shotsmith.json
 .TP
 <\fIFILE\fR>
-The CSV or JSON file to read
+The CSV, JSON or .strings file to read
 .SH EXIT STATUS
 0 on success, 1 if the command failed (the reason is printed to standard error), 2 on a usage error.
 .SH EXAMPLES
 .nf
 shotsmith import\-text my\-listing text.csv
 shotsmith import\-text my\-listing fr.json \-\-locale fr \-\-dry\-run
+shotsmith import\-text my\-listing ios/fr.lproj/Localizable.strings
 .fi
 .SH SEE ALSO
 https://github.com/WeirdBrains/shotsmith

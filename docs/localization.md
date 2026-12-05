@@ -81,6 +81,8 @@ shotsmith export-text my-listing --locale fr --out fr.json    # flat JSON for on
 shotsmith export-text my-listing --locale fr --missing        # only what French still lacks
 shotsmith import-text my-listing text.csv
 shotsmith import-text my-listing fr.json --locale fr --dry-run
+shotsmith export-text my-listing --locale de --out de.lproj/Localizable.strings   # Apple .strings
+shotsmith import-text my-listing ios/fr.lproj/Localizable.strings             # locale from the folder
 ```
 
 **CSV** (RFC 4180: quote cells with commas, quotes or line breaks; a byte order mark is ignored) has a
@@ -102,14 +104,27 @@ flat shape most translation tools and services read):
 { "today.headline": "Votre journée" }
 ```
 
+**Apple `.strings`** holds one locale (the default, or `--locale`), one `"KEY" = "text";` line per string,
+escaped the way Xcode does (`\"`, `\\`, `\n`):
+
+```
+/* Shotsmith text for fr: one line per string, keyed SCREEN.FIELD. */
+"today.headline" = "Votre journée";
+```
+
+Import reads `/* */` and `//` comments, unquoted keys, `\U00E9`-style escapes and files in UTF-8 or
+UTF-16 (with a byte order mark, as Xcode often writes them). It needs `--locale` unless the file sits in an
+Xcode `LOCALE.lproj` folder (`fr.lproj`, `pt-BR.lproj`; `Base.lproj` names no locale).
+
 Importing sets every non-empty cell; empty cells are skipped, so a partial file never removes text.
 A locale the project lacks is added to `locales`. Keys that match no screen are listed as warnings and
-ignored; a flat JSON file needs `--locale`. After an import the command lists how many strings are still
+ignored; a flat JSON file needs `--locale`, as does a `.strings` file outside a `LOCALE.lproj` folder. After an import the command lists how many strings are still
 untranslated per locale. Strings that are one text for every locale (a plain string in the project file)
 are exported in every column; importing a different text for one locale turns them into a per-locale map.
 
 In the editor, **Translations…** in the Project section opens a grid of every string by locale, with
-**Export text…**, **Import text…** (a flat JSON file is taken as the locale shown on the canvas) and an
+**Export text…**, **Import text…** (a flat JSON or `.strings` file is taken as the locale shown on the
+canvas, unless a `.strings` file sits in a `LOCALE.lproj` folder; a `.strings` export is that locale) and an
 **Only missing** filter.
 
 ## In the output

@@ -351,3 +351,42 @@ fn text_exports_and_imports_for_translators() {
     assert_eq!(bad.status.code(), Some(1));
     assert!(s(&bad.stderr).contains("say which locale"), "{}", s(&bad.stderr));
 }
+
+#[test]
+fn apple_strings_export_and_import() {
+    let t = tempfile::tempdir().unwrap();
+    let p = new_project(t.path());
+    let o = shotsmith(&["export-text", &p, "--format", "strings", "--locale", "de"]);
+    assert!(o.status.success(), "{}", s(&o.stderr));
+    assert!(s(&o.stdout).contains("\"today.headline\" = \"Dein Tag auf einen Blick\";\n"), "{}", s(&o.stdout));
+    // Xcode writes UTF-16; the folder name gives the locale.
+    let lproj = t.path().join("ios/fr.lproj");
+    std::fs::create_dir_all(&lproj).unwrap();
+    let file = lproj.join("Localizable.strings");
+    let text = "/* Screens */\n\"today.headline\" = \"Votre journ\u{e9}e\";\n";
+    let bytes: Vec<u8> = [0xFF, 0xFE].into_iter().chain(text.encode_utf16().flat_map(u16::to_le_bytes)).collect();
+    std::fs::write(&file, bytes).unwrap();
+    let o = shotsmith(&["import-text", &p, file.to_str().unwrap()]);
+    assert!(o.status.success(), "{}", s(&o.stderr));
+    assert!(s(&o.stdout).contains("added locale fr") && s(&o.stdout).contains("changed 1 strings"), "{}", s(&o.stdout));
+    assert!(std::fs::read_to_string(Path::new(&p).join("shotsmith.json")).unwrap().contains("Votre journée"));
+    let loose = t.path().join("x.strings");
+    std::fs::write(&loose, text).unwrap();
+    let bad = shotsmith(&["import-text", &p, loose.to_str().unwrap()]);
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(s(&bad.stderr).contains("say which"), "{}", s(&bad.stderr));
+}
+
+#[test]
+fn shell_completions_are_printed_and_written() {
+    let o = shotsmith(&["completions", "bash"]);
+    assert!(o.status.success(), "{}", s(&o.stderr));
+    assert!(s(&o.stdout).contains("export-text"), "{}", s(&o.stdout));
+    let t = tempfile::tempdir().unwrap();
+    for (shell, name) in [("zsh", "_shotsmith"), ("fish", "shotsmith.fish"), ("bash", "shotsmith.bash")] {
+        let o = shotsmith(&["completions", shell, "--out", t.path().to_str().unwrap()]);
+        assert!(o.status.success(), "{}", s(&o.stderr));
+        assert!(t.path().join(name).is_file(), "{name}");
+    }
+    assert_eq!(shotsmith(&["completions", "tcsh"]).status.code(), Some(2));
+}

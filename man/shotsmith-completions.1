@@ -1,0 +1,55 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH shotsmith-completions 1  "shotsmith-completions 0.1.0" 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH NAME
+shotsmith\-completions \- Print a shell completion script
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH SYNOPSIS
+\fBshotsmith\-completions\fR [\fB\-\-out\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fISHELL\fR> 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH DESCRIPTION
+Prints the completion script for SHELL (bash, zsh, fish, elvish or powershell) to standard output, or with \-\-out writes it into DIR under the name that shell expects (shotsmith.bash, _shotsmith, shotsmith.fish). The Linux packages install them already.
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH OPTIONS
+.TP
+\fB\-\-out\fR \fI<DIR>\fR
+Write the script into this directory instead of standard output
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+<\fISHELL\fR>
+The shell
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+bash
+.IP \(bu 2
+elvish
+.IP \(bu 2
+fish
+.IP \(bu 2
+powershell
+.IP \(bu 2
+zsh
+.RE
+.SH EXIT STATUS
+0 on success, 1 if the command failed (the reason is printed to standard error), 2 on a usage error.
+.SH EXAMPLES
+.nf
+shotsmith completions bash > ~/.local/share/bash\-completion/completions/shotsmith
+shotsmith completions zsh \-\-out ~/.zfunc
+.fi
+.SH SEE ALSO
+https://github.com/WeirdBrains/shotsmith

@@ -15,7 +15,10 @@ use shotsmith_core::sizes::{self, SizeSpec, Store};
 use shotsmith_core::strings::{self, ExportFilter, Format};
 use shotsmith_core::{Error, scaffold};
 
-use cli::{AddFontArgs, CheckArgs, Cli, Command, ExportTextArgs, FontsArgs, ImportTextArgs, ManArgs, NewArgs, RenderArgs, SizesArgs, ValidateArgs};
+use cli::{
+    AddFontArgs, CheckArgs, Cli, Command, CompletionsArgs, ExportTextArgs, FontsArgs, ImportTextArgs, ManArgs, NewArgs, RenderArgs, SizesArgs,
+    ValidateArgs,
+};
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -29,6 +32,7 @@ fn main() -> ExitCode {
         Command::Check(a) => check(a),
         Command::Fonts(a) => fonts(a),
         Command::AddFont(a) => add_font(a),
+        Command::Completions(a) => completions(a),
         Command::Man(a) => write_man(a),
     };
     match result {
@@ -214,7 +218,7 @@ fn list_sizes(a: SizesArgs) -> Result<ExitCode, Error> {
 
 fn text_format(flag: Option<&str>, file: Option<&Path>) -> Result<Option<Format>, Error> {
     match flag {
-        Some(f) => Format::parse(f).map(Some).ok_or_else(|| Error::Invalid(format!("unknown format {f:?}; use csv or json"))),
+        Some(f) => Format::parse(f).map(Some).ok_or_else(|| Error::Invalid(format!("unknown format {f:?}; use csv, json or strings"))),
         None => Ok(file.and_then(Format::from_path)),
     }
 }
@@ -236,10 +240,13 @@ fn export_text(a: ExportTextArgs) -> Result<ExitCode, Error> {
 fn import_text(a: ImportTextArgs) -> Result<ExitCode, Error> {
     let file = project_file(&a.project);
     let (mut project, _) = Project::load(&file)?;
-    let format =
-        text_format(a.format.as_deref(), Some(&a.file))?.ok_or_else(|| Error::Invalid(format!("{}: say --format csv or json", a.file.display())))?;
-    let data = std::fs::read_to_string(&a.file).map_err(|e| Error::Invalid(format!("{}: {e}", a.file.display())))?;
-    let report = strings::import(&mut project, &data, format, a.locale.as_deref())?;
+    let format = text_format(a.format.as_deref(), Some(&a.file))?
+        .ok_or_else(|| Error::Invalid(format!("{}: say --format csv, json or strings", a.file.display())))?;
+    let bytes = std::fs::read(&a.file).map_err(|e| Error::Invalid(format!("{}: {e}", a.file.display())))?;
+    let data = strings::decode(&bytes).map_err(|e| Error::Invalid(format!("{}: {e}", a.file.display())))?;
+    // A .strings file in an Xcode folder (fr.lproj) names its locale.
+    let locale = a.locale.clone().or_else(|| if format == Format::Strings { strings::locale_from_path(&a.file) } else { None });
+    let report = strings::import(&mut project, &data, format, locale.as_deref())?;
     for k in &report.unknown_keys {
         eprintln!("shotsmith: warning: {k}: no such string in the project; ignored");
     }
@@ -253,6 +260,21 @@ fn import_text(a: ImportTextArgs) -> Result<ExitCode, Error> {
     }
     for (loc, keys) in strings::missing(&project) {
         eprintln!("shotsmith: {loc}: {} strings still untranslated", keys.len());
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn completions(a: CompletionsArgs) -> Result<ExitCode, Error> {
+    use clap::CommandFactory;
+    let mut cmd = Cli::command();
+    match &a.out {
+        Some(dir) => {
+            std::fs::create_dir_all(dir).map_err(|e| Error::Invalid(format!("{}: {e}", dir.display())))?;
+            let path =
+                clap_complete::generate_to(a.shell, &mut cmd, "shotsmith", dir).map_err(|e| Error::Invalid(format!("{}: {e}", dir.display())))?;
+            eprintln!("shotsmith: wrote {}", path.display());
+        }
+        None => clap_complete::generate(a.shell, &mut cmd, "shotsmith", &mut std::io::stdout()),
     }
     Ok(ExitCode::SUCCESS)
 }

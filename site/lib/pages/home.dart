@@ -101,7 +101,7 @@ class Home extends StatelessComponent {
             shot(
               'editor/editor-translations.png',
               'The Translations window listing every headline and subtitle by locale',
-              'Every string by locale, with CSV and JSON export and import for translators.',
+              'Every string by locale, with CSV, JSON and Apple .strings export and import for translators.',
             ),
             shot(
               'editor/editor-export.png',
@@ -145,7 +145,7 @@ class Home extends StatelessComponent {
             ),
             _card(
               'Localization',
-              'Text, screenshots and nudges per locale; CSV and JSON for translators; right-to-left mirroring; '
+              'Text, screenshots and nudges per locale; CSV, JSON and .strings for translators; right-to-left mirroring; '
                   'Noto fonts for Arabic, Hebrew, Indic, Thai and CJK scripts on request.',
             ),
             _card(

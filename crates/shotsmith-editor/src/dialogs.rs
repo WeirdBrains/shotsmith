@@ -54,11 +54,16 @@ impl Dialogs for NativeDialogs {
     }
 
     fn save_text(&mut self, start: Option<&Path>) -> Option<PathBuf> {
-        dialog("Export text", start).set_file_name("text.csv").add_filter("CSV", &["csv"]).add_filter("JSON", &["json"]).save_file()
+        dialog("Export text", start)
+            .set_file_name("text.csv")
+            .add_filter("CSV", &["csv"])
+            .add_filter("JSON", &["json"])
+            .add_filter("Apple strings", &["strings"])
+            .save_file()
     }
 
     fn open_text(&mut self, start: Option<&Path>) -> Option<PathBuf> {
-        dialog("Import text", start).add_filter("Text files", &["csv", "json"]).pick_file()
+        dialog("Import text", start).add_filter("Text files", &["csv", "json", "strings"]).pick_file()
     }
 }
 
