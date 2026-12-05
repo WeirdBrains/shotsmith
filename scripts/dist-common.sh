@@ -45,11 +45,18 @@ stage_unix() {
 pack() {
   local parent=$1 name=$2 nozip=${3:-}
   mkdir -p dist
-  rm -f "dist/$name.tar.gz" "dist/$name.zip"
-  if tar --version 2>/dev/null | grep -q 'GNU tar'; then
+  rm -f "dist/$name.tar.gz"
+  local tv
+  tv=$(tar --version 2>/dev/null || true)
+  if [[ "$tv" == *"GNU tar"* ]]; then
     tar -C "$parent" --owner=0 --group=0 --numeric-owner -czf "dist/$name.tar.gz" "$name"
-  else
+  elif [[ "$tv" == *bsdtar* ]]; then
     tar -C "$parent" --uid 0 --gid 0 -czf "dist/$name.tar.gz" "$name"
+  else
+    tar -C "$parent" -czf "dist/$name.tar.gz" "$name"   # OpenBSD's tar has no owner options
   fi
-  if [[ -z "$nozip" ]]; then (cd "$parent" && zip -qry "$root/dist/$name.zip" "$name"); fi
+  if [[ -z "$nozip" ]]; then
+    rm -f "dist/$name.zip"
+    (cd "$parent" && zip -qry "$root/dist/$name.zip" "$name")
+  fi
 }
