@@ -57,11 +57,11 @@ h3 { margin: 0 0 .4rem; font-size: 1.1rem; }
 a.link-card { color: var(--text); display: block; }
 a.link-card:hover { border-color: var(--primary); text-decoration: none; background: var(--raised); }
 a.link-card h3 { color: var(--primary); }
-.shots, .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1rem; }
+.shots, .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); gap: 1rem; align-items: start; }
 .shot { margin: 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
 .shot img { display: block; width: 100%; height: auto; }
 .shot.wide { grid-column: 1 / -1; }
-.gallery .shot:not(.wide) img { flex: 1; object-fit: contain; background: var(--bg-deep); }
+.gallery .shot:not(.wide) img { max-height: 32rem; object-fit: contain; background: var(--bg-deep); }
 .shot figcaption { padding: .6rem .9rem; color: var(--text-muted); font-size: .9rem; }
 
 .doc { padding-block: 1rem 3rem; }
