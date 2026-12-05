@@ -1,0 +1,39 @@
+# Shotsmith
+
+Turn raw app screenshots into finished App Store and Google Play listing images: padding, backgrounds,
+rounded corners, shadows, headlines, and every store size in one go. A native Rust app and
+command-line tool from [Weird Brains](https://weirdbrains.com).
+
+Status: the render core and the `shotsmith` command line work (milestone 1). The desktop editor is
+next. See [PLAN.md](PLAN.md) for the roadmap and design.
+
+## Quick start
+
+```sh
+cargo install --path crates/shotsmith-cli          # or build with cargo build --release
+shotsmith new my-listing                           # a project with sample screenshots
+shotsmith render my-listing/shotsmith.json --out out
+```
+
+`out/` then holds opaque PNGs in folders by store, device and locale, for example
+`out/app-store/ios-iphone-6.9/en/01-home.png`.
+
+- `shotsmith sizes` lists the store sizes and where each one was checked.
+- `shotsmith validate my-listing/shotsmith.json` checks a project (good for CI).
+- `shotsmith render ... --size play-feature --locale de` renders a subset.
+
+## Documentation
+
+The guides are in [docs/](docs/README.md): the [project format](docs/project-format.md), the
+[command line](docs/cli.md), [store sizes](docs/store-sizes.md), [rendering](docs/rendering.md),
+[localization](docs/localization.md) and [export](docs/export.md). Man pages are in [man/](man/).
+
+## Fonts
+
+Shotsmith bundles Inter (SIL Open Font License 1.1, see
+[the license](crates/shotsmith-core/fonts/Inter-OFL.txt)). It never reads system fonts, so output is the
+same on every machine. A project can add its own fonts.
+
+## License
+
+BSD-3-Clause, copyright Weird Brains LLC. See [LICENSE](LICENSE).

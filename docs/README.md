@@ -1,0 +1,15 @@
+# Shotsmith documentation
+
+Guides, one per feature. Start with the [project format](project-format.md) and the
+[command line](cli.md).
+
+| Guide | What it covers |
+|---|---|
+| [Project format](project-format.md) | `shotsmith.json`: schema, template, screens, assets, units and colors |
+| [Command line](cli.md) | `render`, `new`, `validate`, `sizes`; exit codes and environment variables |
+| [Store sizes](store-sizes.md) | The size catalog, the store rules, and where each size was checked |
+| [Rendering](rendering.md) | Layout, backgrounds, screenshot styling, text, fonts and determinism |
+| [Localization](localization.md) | Locale text, fallback and how locales appear in the output |
+| [Export](export.md) | Output folders and file names, opacity, parallel jobs |
+
+The roadmap and design are in [PLAN.md](../PLAN.md). Man pages are in [man/](../man/).
