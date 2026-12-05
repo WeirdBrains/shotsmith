@@ -1,0 +1,78 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH shotsmith-render 1  "shotsmith-render 0.1.0" 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH NAME
+shotsmith\-render \- Render every screen at every store size into PNG files
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH SYNOPSIS
+\fBshotsmith\-render\fR [\fB\-o\fR|\fB\-\-out\fR] [\fB\-s\fR|\fB\-\-size\fR] [\fB\-l\fR|\fB\-\-locale\fR] [\fB\-\-screen\fR] [\fB\-\-landscape\fR] [\fB\-j\fR|\fB\-\-jobs\fR] [\fB\-\-dry\-run\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIPROJECT\fR> 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH DESCRIPTION
+Renders every screen of a project at every selected store size and locale, and writes opaque RGB PNG files into OUT/STORE/SIZE/LOCALE/NN\-SCREEN.png. Without \-\-size the project\*(Aqs export sizes are used, or the default set (iPhone 6.9 and 6.5 inch, iPad 13 inch, Play phone, Play 7 and 10 inch tablets, Play feature graphic). Output is deterministic: the same project and version give identical files.
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH OPTIONS
+.TP
+\fB\-o\fR, \fB\-\-out\fR \fI<DIR>\fR [default: out]
+Directory to write the images into (store/size/locale folders are created inside it)
+.TP
+\fB\-s\fR, \fB\-\-size\fR \fI<ID>\fR
+Only these size ids (repeat or comma\-separate). Default: the project\*(Aqs sizes, or the default set. See `shotsmith sizes`
+.TP
+\fB\-l\fR, \fB\-\-locale\fR \fI<LOCALE>\fR
+Only these locales (repeat or comma\-separate). Default: every locale in the project
+.TP
+\fB\-\-screen\fR \fI<ID>\fR
+Only these screen ids (repeat or comma\-separate). Default: every screen
+.TP
+\fB\-\-landscape\fR
+Render portrait sizes in landscape (the Play feature graphic and Mac sizes are always landscape)
+.TP
+\fB\-j\fR, \fB\-\-jobs\fR \fI<N>\fR
+Number of images to render at once. Default: the number of CPU cores, at most 8
+.TP
+\fB\-\-dry\-run\fR
+List the files that would be written without rendering anything
+.TP
+\fB\-q\fR, \fB\-\-quiet\fR
+Do not print one line per image
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+<\fIPROJECT\fR>
+The project file, or a directory containing shotsmith.json
+.SH ENVIRONMENT
+.TP
+\fBSHOTSMITH_JOBS\fR
+Default for \fB\-\-jobs\fR. Number of images to render at once. Default: the number of CPU cores, at most 8
+.TP
+\fBSHOTSMITH_OUT\fR
+Default for \fB\-\-out\fR. Directory to write the images into (store/size/locale folders are created inside it)
+.SH EXIT STATUS
+0 on success, 1 if the command failed (the reason is printed to standard error), 2 on a usage error.
+.SH FILES
+.TP
+\fBshotsmith.json\fR
+The project file (schema 1). Asset paths in it are relative to its directory.
+.TP
+\fBassets/\fR
+Screenshots, background images and fonts of the project.
+.TP
+\fBSTORE/SIZE/LOCALE/NN\-SCREEN.png\fR
+Rendered images, for example app\-store/ios\-iphone\-6.9/en/01\-today.png.
+.SH EXAMPLES
+.nf
+shotsmith render my\-listing
+shotsmith render my\-listing/shotsmith.json \-\-size play\-feature,ios\-iphone\-6.9 \-\-locale de
+shotsmith render my\-listing \-\-dry\-run
+.fi
+.SH SEE ALSO
+https://github.com/WeirdBrains/shotsmith

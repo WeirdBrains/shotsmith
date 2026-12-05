@@ -1,0 +1,39 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH shotsmith-sizes 1  "shotsmith-sizes 0.1.0" 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH NAME
+shotsmith\-sizes \- List the store sizes and where each one was checked
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH SYNOPSIS
+\fBshotsmith\-sizes\fR [\fB\-\-store\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH DESCRIPTION
+Lists every size Shotsmith can export with its store, pixel size, device class and whether it is in the default set, followed by the official pages the sizes were checked against and the date.
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH OPTIONS
+.TP
+\fB\-\-store\fR \fI<STORE>\fR
+Only sizes for one store: app\-store or play\-store
+.TP
+\fB\-\-json\fR
+Print JSON instead of a table
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH EXIT STATUS
+0 on success, 1 if the command failed (the reason is printed to standard error), 2 on a usage error.
+.SH EXAMPLES
+.nf
+shotsmith sizes \-\-store play\-store
+shotsmith sizes \-\-json
+.fi
+.SH SEE ALSO
+https://github.com/WeirdBrains/shotsmith

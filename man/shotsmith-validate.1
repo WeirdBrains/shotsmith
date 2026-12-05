@@ -1,0 +1,38 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH shotsmith-validate 1  "shotsmith-validate 0.1.0" 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH NAME
+shotsmith\-validate \- Check a project file and its assets
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH SYNOPSIS
+\fBshotsmith\-validate\fR [\fB\-\-strict\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIPROJECT\fR> 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH DESCRIPTION
+Checks the schema, screen ids, locales, value ranges, asset paths and that every asset file exists, that each screen has a screenshot for every size it renders at, and that no translation is missing. Errors make the command fail; warnings do too with \-\-strict.
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH OPTIONS
+.TP
+\fB\-\-strict\fR
+Treat warnings as errors
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+<\fIPROJECT\fR>
+The project file, or a directory containing shotsmith.json
+.SH EXIT STATUS
+0 if the project has no errors (and no warnings with \fB\-\-strict\fR), 1 if it has, 2 on a usage error.
+.SH EXAMPLES
+.nf
+shotsmith validate my\-listing \-\-strict
+.fi
+.SH SEE ALSO
+https://github.com/WeirdBrains/shotsmith

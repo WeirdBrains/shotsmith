@@ -21,4 +21,6 @@ shotsmith-core.workspace = true
 
 [dev-dependencies]
 image.workspace = true
+serde_json.workspace = true
+shotsmith-core.workspace = true
 tempfile.workspace = true

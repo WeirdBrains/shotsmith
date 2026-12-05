@@ -1,0 +1,66 @@
+# Command line
+
+`shotsmith` is the batch front end of the render core. It does no layout or drawing itself: it loads a
+project, plans the images and calls the core. The editor (planned) uses the same core.
+
+Man pages, with every flag and environment variable, are in [man/](../man/): `shotsmith(1)`,
+`shotsmith-render(1)`, `shotsmith-new(1)`, `shotsmith-validate(1)` and `shotsmith-sizes(1)`. They are generated
+from the command definitions (`shotsmith man --out man`, a maintainer command), and a test fails when they
+are out of date.
+
+## Commands
+
+### `shotsmith render PROJECT`
+
+Renders every screen at every selected size and locale. `PROJECT` is a `shotsmith.json` file or a directory
+that contains one. Output goes to `--out` in the folder layout described in [Export](export.md).
+
+| Option | Meaning |
+|---|---|
+| `-o, --out DIR` | Output directory. Default `out`. Environment: `SHOTSMITH_OUT` |
+| `-s, --size ID` | Only these size ids; repeat or comma-separate. Default: the project's `export.sizes`, or the default set |
+| `-l, --locale LOCALE` | Only these locales. Default: every locale in the project |
+| `--screen ID` | Only these screen ids. Default: every screen |
+| `--landscape` | Render portrait sizes in landscape |
+| `-j, --jobs N` | Images rendered at once. Default: CPU cores, at most 8. Environment: `SHOTSMITH_JOBS` |
+| `--dry-run` | Print the files that would be written; render nothing |
+| `-q, --quiet` | Do not print one line per image |
+
+The project is validated first: errors stop the render, warnings are printed and the render continues.
+Written paths go to standard output (one per line) and the summary to standard error, so
+`shotsmith render ... | xargs ...` works.
+
+### `shotsmith new DIR`
+
+Creates `DIR/shotsmith.json` and `DIR/assets/`. By default it is a complete example: four screens of a fictional
+app, sample screenshots for phones and tablets drawn by Shotsmith, English and German headlines, and a feature
+graphic. `--name NAME` sets the project name (default: the directory name); `--empty` creates a project with no
+screens and no screenshots. It never overwrites an existing project file.
+
+### `shotsmith validate PROJECT`
+
+Reports errors and warnings (see [Project format](project-format.md#validation)). Exit status 1 if there are
+errors, or warnings with `--strict`.
+
+### `shotsmith sizes`
+
+Prints the size catalog: id, store, pixels, class, whether it is in the default set, and the pages it was
+checked against, with the date ([Store sizes](store-sizes.md)). `--store app-store|play-store` filters;
+`--json` prints machine-readable output.
+
+## Exit status
+
+| Code | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | The command failed; the reason is printed to standard error as `shotsmith: error: ...` |
+| 2 | Usage error (unknown option, missing argument) |
+
+## Environment variables
+
+| Variable | Meaning |
+|---|---|
+| `SHOTSMITH_OUT` | Default for `render --out` |
+| `SHOTSMITH_JOBS` | Default for `render --jobs` |
+
+Shotsmith reads no other environment variables, no configuration files, and no fonts outside the project.

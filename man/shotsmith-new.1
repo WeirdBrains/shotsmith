@@ -1,0 +1,52 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH shotsmith-new 1  "shotsmith-new 0.1.0" 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH NAME
+shotsmith\-new \- Create a new project with sample screenshots
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH SYNOPSIS
+\fBshotsmith\-new\fR [\fB\-\-name\fR] [\fB\-\-empty\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIDIR\fR> 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH DESCRIPTION
+Creates DIR/shotsmith.json and DIR/assets. By default the project is a working example: four screens of a fictional app (sample screenshots drawn by Shotsmith), English and German text, and a feature graphic. With \-\-empty it has no screens. An existing project file is never overwritten.
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH OPTIONS
+.TP
+\fB\-\-name\fR \fI<NAME>\fR
+Project name. Default: the directory name
+.TP
+\fB\-\-empty\fR
+Create an empty project: no screens and no sample screenshots
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+<\fIDIR\fR>
+Directory to create the project in (created if missing)
+.SH EXIT STATUS
+0 on success, 1 if the command failed (the reason is printed to standard error), 2 on a usage error.
+.SH FILES
+.TP
+\fBshotsmith.json\fR
+The project file (schema 1). Asset paths in it are relative to its directory.
+.TP
+\fBassets/\fR
+Screenshots, background images and fonts of the project.
+.TP
+\fBSTORE/SIZE/LOCALE/NN\-SCREEN.png\fR
+Rendered images, for example app\-store/ios\-iphone\-6.9/en/01\-today.png.
+.SH EXAMPLES
+.nf
+shotsmith new my\-listing
+shotsmith new blank \-\-empty \-\-name "My App"
+.fi
+.SH SEE ALSO
+https://github.com/WeirdBrains/shotsmith

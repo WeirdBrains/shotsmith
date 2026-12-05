@@ -1,0 +1,169 @@
+{
+  "schema": 1,
+  "name": "Trailmix",
+  "default_locale": "en",
+  "locales": [
+    "en",
+    "de"
+  ],
+  "template": {
+    "layout": "auto",
+    "side_scale": 0.5,
+    "background": {
+      "type": "linear",
+      "angle": 160.0,
+      "stops": [
+        {
+          "at": 0.0,
+          "color": "#1b2a6b"
+        },
+        {
+          "at": 1.0,
+          "color": "#6a3cc9"
+        }
+      ]
+    },
+    "headline": {
+      "weight": 800,
+      "size": 84.0,
+      "color": "#ffffff",
+      "align": "center",
+      "line_height": 1.08
+    },
+    "subtitle": {
+      "weight": 600,
+      "size": 40.0,
+      "color": "#ffffffd9",
+      "align": "center",
+      "line_height": 1.3
+    },
+    "text": {
+      "position": "start",
+      "margin_y": 120.0,
+      "margin_x": 70.0,
+      "gap": 26.0,
+      "side_width": 0.46
+    },
+    "shot": {
+      "padding": 90.0,
+      "radius": 70.0,
+      "shadow": {
+        "dx": 0.0,
+        "dy": 30.0,
+        "blur": 80.0,
+        "color": "#00000066"
+      },
+      "bleed": "edge",
+      "offset_x": 0.0,
+      "offset_y": 0.0,
+      "scale": 1.0,
+      "rotation": 0.0
+    }
+  },
+  "screens": [
+    {
+      "id": "today",
+      "screenshot": {
+        "default": "assets/phone-today.png",
+        "phone": "assets/phone-today.png",
+        "tablet": "assets/tablet-today.png"
+      },
+      "headline": {
+        "de": "Dein Tag auf einen Blick",
+        "en": "Your day at a glance"
+      },
+      "subtitle": {
+        "de": "Schritte, Schlaf und Ziele an einem Ort",
+        "en": "Steps, sleep and goals in one place"
+      },
+      "sizes": [
+        "app-store",
+        "play-store"
+      ]
+    },
+    {
+      "id": "activity",
+      "screenshot": {
+        "default": "assets/phone-activity.png",
+        "phone": "assets/phone-activity.png",
+        "tablet": "assets/tablet-activity.png"
+      },
+      "headline": {
+        "de": "Jede Bewegung zählt",
+        "en": "Every move counts"
+      },
+      "subtitle": {
+        "de": "Laufen, Radfahren, Schwimmen und mehr",
+        "en": "Runs, rides, swims and more"
+      },
+      "background": {
+        "type": "linear",
+        "angle": 160.0,
+        "stops": [
+          {
+            "at": 0.0,
+            "color": "#0f3d3e"
+          },
+          {
+            "at": 1.0,
+            "color": "#14b8a6"
+          }
+        ]
+      },
+      "shot": {
+        "offset_x": 10.0,
+        "rotation": -5.0
+      }
+    },
+    {
+      "id": "insights",
+      "screenshot": {
+        "default": "assets/phone-insights.png",
+        "phone": "assets/phone-insights.png",
+        "tablet": "assets/tablet-insights.png"
+      },
+      "headline": {
+        "de": "Erkenne, was wirkt",
+        "en": "See what works"
+      },
+      "subtitle": {
+        "de": "Wöchentliche Trends, die motivieren",
+        "en": "Weekly trends that keep you going"
+      },
+      "background": {
+        "type": "linear",
+        "angle": 165.0,
+        "stops": [
+          {
+            "at": 0.0,
+            "color": "#7a2e12"
+          },
+          {
+            "at": 1.0,
+            "color": "#ff6b35"
+          }
+        ]
+      }
+    },
+    {
+      "id": "profile",
+      "screenshot": {
+        "default": "assets/phone-profile.png",
+        "phone": "assets/phone-profile.png",
+        "tablet": "assets/tablet-profile.png"
+      },
+      "headline": {
+        "de": "Mach es zu deinem",
+        "en": "Make it yours"
+      },
+      "subtitle": {
+        "de": "Erinnerungen und Datenschutz nach Wunsch",
+        "en": "Reminders and privacy, your way"
+      },
+      "background": {
+        "type": "solid",
+        "color": "#161b2e"
+      }
+    }
+  ]
+}

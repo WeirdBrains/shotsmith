@@ -1,0 +1,53 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH shotsmith 1  "shotsmith 0.1.0" 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH NAME
+shotsmith \- Make App Store and Google Play screenshots from raw app screenshots
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH SYNOPSIS
+\fBshotsmith\fR [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIsubcommands\fR>
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH DESCRIPTION
+Shotsmith turns raw app screenshots into finished store listing images: padding, background, rounded corners, shadow and headline text, rendered at every App Store and Google Play size in one run. A project is a shotsmith.json file plus an assets folder, so it lives in git and renders the same on every machine.
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH SUBCOMMANDS
+.TP
+shotsmith\-render(1)
+Render every screen at every store size into PNG files
+.TP
+shotsmith\-new(1)
+Create a new project with sample screenshots
+.TP
+shotsmith\-validate(1)
+Check a project file and its assets
+.TP
+shotsmith\-sizes(1)
+List the store sizes and where each one was checked
+.TP
+shotsmith\-help(1)
+Print this message or the help of the given subcommand(s)
+.SH EXIT STATUS
+0 on success, 1 if the command failed (the reason is printed to standard error), 2 on a usage error.
+.SH FILES
+.TP
+\fBshotsmith.json\fR
+The project file (schema 1). Asset paths in it are relative to its directory.
+.TP
+\fBassets/\fR
+Screenshots, background images and fonts of the project.
+.TP
+\fBSTORE/SIZE/LOCALE/NN\-SCREEN.png\fR
+Rendered images, for example app\-store/ios\-iphone\-6.9/en/01\-today.png.
+.SH EXAMPLES
+.nf
+shotsmith new my\-listing
+shotsmith render my\-listing \-\-out out
+shotsmith sizes
+.fi
+.SH SEE ALSO
+https://github.com/WeirdBrains/shotsmith

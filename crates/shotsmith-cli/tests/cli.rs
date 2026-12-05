@@ -1,0 +1,213 @@
+//! End-to-end tests of the `shotsmith` binary.
+
+use std::path::Path;
+use std::process::{Command, Output};
+
+fn shotsmith(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_shotsmith")).args(args).env_remove("SHOTSMITH_OUT").env_remove("SHOTSMITH_JOBS").output().expect("run shotsmith")
+}
+
+fn s(o: &[u8]) -> String {
+    String::from_utf8_lossy(o).into_owned()
+}
+
+fn new_project(dir: &Path) -> String {
+    let p = dir.join("proj");
+    let o = shotsmith(&["new", p.to_str().unwrap()]);
+    assert!(o.status.success(), "{}", s(&o.stderr));
+    p.to_str().unwrap().to_string()
+}
+
+#[test]
+fn new_creates_a_valid_project_with_sample_screenshots() {
+    let t = tempfile::tempdir().unwrap();
+    let p = new_project(t.path());
+    assert!(Path::new(&p).join("shotsmith.json").is_file());
+    assert!(Path::new(&p).join("assets/phone-today.png").is_file());
+    let v = shotsmith(&["validate", &p]);
+    assert!(v.status.success(), "{}", s(&v.stdout));
+    assert!(s(&v.stdout).contains("ok: 4 screens, 2 locales"));
+    // Refuses to overwrite.
+    let again = shotsmith(&["new", &p]);
+    assert_eq!(again.status.code(), Some(1));
+    assert!(s(&again.stderr).contains("already exists"));
+}
+
+#[test]
+fn new_empty_makes_a_project_with_no_screens_that_fails_validation() {
+    let t = tempfile::tempdir().unwrap();
+    let p = t.path().join("blank");
+    let o = shotsmith(&["new", p.to_str().unwrap(), "--empty", "--name", "Blank"]);
+    assert!(o.status.success());
+    assert!(!p.join("assets/phone-today.png").exists());
+    let v = shotsmith(&["validate", p.to_str().unwrap()]);
+    assert_eq!(v.status.code(), Some(1));
+    assert!(s(&v.stdout).contains("no screens"));
+}
+
+#[test]
+fn render_writes_the_store_device_locale_tree() {
+    let t = tempfile::tempdir().unwrap();
+    let p = new_project(t.path());
+    let out = t.path().join("out");
+    let o =
+        shotsmith(&["render", &p, "--out", out.to_str().unwrap(), "--size", "play-phone,play-feature", "--locale", "de", "--quiet", "--jobs", "2"]);
+    assert!(o.status.success(), "{}", s(&o.stderr));
+    assert!(s(&o.stderr).contains("wrote 5 images"), "{}", s(&o.stderr));
+    let phone = out.join("play-store/play-phone/de/01-today.png");
+    let dims = image::image_dimensions(&phone).unwrap();
+    assert_eq!(dims, (1080, 1920));
+    assert_eq!(image::image_dimensions(out.join("play-store/play-feature/de/01-today.png")).unwrap(), (1024, 500));
+    assert!(!out.join("play-store/play-feature/de/02-activity.png").exists(), "feature graphic is opt-in per screen");
+    assert!(!out.join("app-store").exists());
+    assert!(!out.join("play-store/play-phone/en").exists());
+    assert_eq!(image::open(&phone).unwrap().color(), image::ColorType::Rgb8);
+}
+
+#[test]
+fn render_dry_run_lists_files_and_writes_nothing() {
+    let t = tempfile::tempdir().unwrap();
+    let p = new_project(t.path());
+    let out = t.path().join("out");
+    let o = shotsmith(&[
+        "render",
+        &p,
+        "--out",
+        out.to_str().unwrap(),
+        "--dry-run",
+        "--size",
+        "ios-iphone-6.9",
+        "--locale",
+        "en",
+        "--screen",
+        "insights,profile",
+    ]);
+    assert!(o.status.success());
+    let lines: Vec<String> = s(&o.stdout).lines().map(str::to_owned).collect();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(lines[0].ends_with("app-store/ios-iphone-6.9/en/03-insights.png"));
+    assert!(!out.exists());
+}
+
+#[test]
+fn shotsmith_out_sets_the_default_output_directory() {
+    let t = tempfile::tempdir().unwrap();
+    let p = new_project(t.path());
+    let out = t.path().join("env-out");
+    let o = Command::new(env!("CARGO_BIN_EXE_shotsmith"))
+        .args(["render", &p, "--size", "play-phone", "--locale", "en", "--screen", "today", "--quiet"])
+        .env("SHOTSMITH_OUT", &out)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", s(&o.stderr));
+    assert!(out.join("play-store/play-phone/en/01-today.png").is_file());
+}
+
+#[test]
+fn render_accepts_the_project_file_path_too() {
+    let t = tempfile::tempdir().unwrap();
+    let p = new_project(t.path());
+    let file = format!("{p}/shotsmith.json");
+    let o = shotsmith(&["render", &file, "--dry-run", "--size", "play-phone"]);
+    assert!(o.status.success(), "{}", s(&o.stderr));
+}
+
+#[test]
+fn errors_exit_1_with_a_message_and_usage_errors_exit_2() {
+    let t = tempfile::tempdir().unwrap();
+    let missing = t.path().join("nope");
+    let o = shotsmith(&["render", missing.to_str().unwrap()]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(s(&o.stderr).starts_with("shotsmith: error:"), "{}", s(&o.stderr));
+    let p = new_project(t.path());
+    let o = shotsmith(&["render", &p, "--size", "nope", "--dry-run"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(s(&o.stderr).contains("unknown size"));
+    let o = shotsmith(&["render", &p, "--locale", "fr", "--dry-run"]);
+    assert_eq!(o.status.code(), Some(1));
+    let o = shotsmith(&["render"]);
+    assert_eq!(o.status.code(), Some(2));
+    let o = shotsmith(&["bogus"]);
+    assert_eq!(o.status.code(), Some(2));
+}
+
+#[test]
+fn render_refuses_a_project_that_reaches_outside_its_directory() {
+    let t = tempfile::tempdir().unwrap();
+    let p = new_project(t.path());
+    let file = Path::new(&p).join("shotsmith.json");
+    let text = std::fs::read_to_string(&file).unwrap().replace("assets/phone-today.png", "../outside.png");
+    std::fs::write(&file, text).unwrap();
+    let o = shotsmith(&["render", &p, "--dry-run"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(s(&o.stderr).contains("inside the project directory"), "{}", s(&o.stderr));
+}
+
+#[test]
+fn validate_strict_fails_on_warnings() {
+    let t = tempfile::tempdir().unwrap();
+    let p = new_project(t.path());
+    let file = Path::new(&p).join("shotsmith.json");
+    // Drop one German headline: a warning, not an error.
+    let text = std::fs::read_to_string(&file).unwrap().replace("\"de\": \"Dein Tag auf einen Blick\"", "\"xx\": \"?\"");
+    std::fs::write(&file, text).unwrap();
+    let lax = shotsmith(&["validate", &p]);
+    assert!(lax.status.success(), "{}", s(&lax.stdout));
+    assert!(s(&lax.stdout).contains("warning:"));
+    let strict = shotsmith(&["validate", &p, "--strict"]);
+    assert_eq!(strict.status.code(), Some(1));
+}
+
+#[test]
+fn sizes_lists_the_catalog_as_a_table_and_as_json() {
+    let table = shotsmith(&["sizes"]);
+    assert!(table.status.success());
+    let t = s(&table.stdout);
+    for id in ["ios-iphone-6.9", "ios-ipad-13", "play-phone", "play-tablet-7", "play-tablet-10", "play-feature"] {
+        assert!(t.contains(id), "{id}");
+    }
+    assert!(t.contains("1320x2868") && t.contains("1024x500"));
+    assert!(t.contains("https://developer.apple.com/") && t.contains("https://support.google.com/"));
+
+    let play = shotsmith(&["sizes", "--store", "play-store"]);
+    assert!(!s(&play.stdout).contains("ios-iphone"));
+
+    let json = shotsmith(&["sizes", "--json"]);
+    let v: serde_json::Value = serde_json::from_slice(&json.stdout).unwrap();
+    assert_eq!(v["verified"], "2026-12-05");
+    assert_eq!(v["sizes"].as_array().unwrap().len(), shotsmith_core::sizes::CATALOG.len());
+    assert_eq!(v["sizes"][0]["id"], "ios-iphone-6.9");
+
+    assert_eq!(shotsmith(&["sizes", "--store", "nope"]).status.code(), Some(1));
+}
+
+#[test]
+fn version_and_help_work() {
+    let v = shotsmith(&["--version"]);
+    assert!(s(&v.stdout).starts_with("shotsmith "));
+    let h = shotsmith(&["--help"]);
+    let t = s(&h.stdout);
+    for c in ["render", "new", "validate", "sizes"] {
+        assert!(t.contains(c), "{c}");
+    }
+    assert!(!t.lines().any(|l| l.trim_start().starts_with("man ")), "the maintainer command stays hidden");
+}
+
+fn example_dir() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/trailmix")
+}
+
+#[test]
+fn the_committed_example_validates_and_matches_what_new_creates() {
+    let ex = example_dir();
+    let v = shotsmith(&["validate", ex.to_str().unwrap(), "--strict"]);
+    assert!(v.status.success(), "{}", s(&v.stdout));
+    let t = tempfile::tempdir().unwrap();
+    let fresh = t.path().join("fresh");
+    assert!(shotsmith(&["new", fresh.to_str().unwrap(), "--name", "Trailmix"]).status.success());
+    assert_eq!(std::fs::read_to_string(ex.join("shotsmith.json")).unwrap(), std::fs::read_to_string(fresh.join("shotsmith.json")).unwrap());
+    for entry in std::fs::read_dir(fresh.join("assets")).unwrap() {
+        let name = entry.unwrap().file_name();
+        assert_eq!(std::fs::read(ex.join("assets").join(&name)).unwrap(), std::fs::read(fresh.join("assets").join(&name)).unwrap(), "{name:?} differs; regenerate examples/trailmix with `shotsmith new`");
+    }
+}
