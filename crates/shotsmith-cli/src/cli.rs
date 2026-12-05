@@ -55,6 +55,11 @@ pub enum Command {
         long_about = "Reads a file written by export-text (or edited by a translator) and sets each string it has. Empty cells are skipped, so a partial translation never removes text. Locales the project does not have yet are added. Keys that match no screen are listed and ignored. A flat JSON file (key to text) needs --locale. The project file is rewritten unless --dry-run is given."
     )]
     ImportText(ImportTextArgs),
+    /// Check rendered images against the stores' limits.
+    #[command(
+        long_about = "Checks a folder written by render (OUT/STORE/SIZE/LOCALE/*.png) against what App Store Connect and Google Play accept: the pixel size for each device, no alpha channel, file size (Play: 8 MB, feature graphic 15 MB) and how many images each device and locale has (App Store 1 to 10, Play phone 2 to 8, Play tablets 4 to 8, one feature graphic). Wrong sizes, alpha and oversize files are errors and make the command fail; a count outside the limits is a warning, which fails it too with --strict."
+    )]
+    Check(CheckArgs),
     /// Write the man pages (maintainers).
     #[command(hide = true)]
     Man(ManArgs),
@@ -160,6 +165,17 @@ pub struct ImportTextArgs {
     /// Report what would change without writing the project file.
     #[arg(long)]
     pub dry_run: bool,
+}
+
+/// Arguments of `check`.
+#[derive(Args, Debug)]
+pub struct CheckArgs {
+    /// The folder `render` wrote (it holds app-store and play-store folders).
+    #[arg(default_value = "out")]
+    pub dir: PathBuf,
+    /// Treat warnings as errors.
+    #[arg(long)]
+    pub strict: bool,
 }
 
 /// Arguments of `man`.

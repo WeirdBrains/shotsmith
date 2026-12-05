@@ -1,0 +1,39 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH shotsmith-check 1  "shotsmith-check 0.1.0" 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH NAME
+shotsmith\-check \- Check rendered images against the stores\*(Aq limits
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH SYNOPSIS
+\fBshotsmith\-check\fR [\fB\-\-strict\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] [\fIDIR\fR] 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH DESCRIPTION
+Checks a folder written by render (OUT/STORE/SIZE/LOCALE/*.png) against what App Store Connect and Google Play accept: the pixel size for each device, no alpha channel, file size (Play: 8 MB, feature graphic 15 MB) and how many images each device and locale has (App Store 1 to 10, Play phone 2 to 8, Play tablets 4 to 8, one feature graphic). Wrong sizes, alpha and oversize files are errors and make the command fail; a count outside the limits is a warning, which fails it too with \-\-strict.
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH OPTIONS
+.TP
+\fB\-\-strict\fR
+Treat warnings as errors
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+[\fIDIR\fR] [default: out]
+The folder `render` wrote (it holds app\-store and play\-store folders)
+.SH EXIT STATUS
+0 if the images meet the limits (and no warnings with \fB\-\-strict\fR), 1 if not, 2 on a usage error.
+.SH EXAMPLES
+.nf
+shotsmith check out
+shotsmith check out \-\-strict
+.fi
+.SH SEE ALSO
+https://github.com/WeirdBrains/shotsmith

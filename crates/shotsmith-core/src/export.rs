@@ -194,12 +194,14 @@ fn render_job(project: &Project, renderer: &mut Renderer<'_>, job: &Job, out_dir
     let mut scene = renderer.scene(screen, job.size, &job.locale, job.landscape).map_err(context)?;
     let img = renderer.draw(&mut scene).map_err(context)?;
     let bytes = encode_png(&img)?;
+    let mut notes = scene.notes;
+    notes.extend(crate::store::check_image(job.size, img.width(), img.height(), false, bytes.len() as u64));
     let path = out_dir.join(&job.path);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
     }
     std::fs::write(&path, bytes).map_err(|e| Error::io(&path, e))?;
-    Ok((path, scene.notes))
+    Ok((path, notes))
 }
 
 #[cfg(test)]

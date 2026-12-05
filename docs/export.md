@@ -35,6 +35,21 @@ says otherwise. See [Project format](project-format.md).
 Both stores reject images with an alpha channel, so Shotsmith always writes 8-bit RGB. Pixel sizes are the
 exact store sizes, in portrait; `--landscape` swaps width and height for the sizes that allow it.
 
+## Store limits
+
+`shotsmith validate` warns when a size would get too many or too few screens, and `shotsmith render` notes a
+file over a store's size limit. `shotsmith check DIR` checks a rendered folder (also one you edited or added to):
+
+| Rule | App Store | Google Play |
+|---|---|---|
+| Images per device and locale | 1 to 10 | phone 2 to 8, tablets 4 to 8, feature graphic exactly 1 |
+| Pixel size | one of the sizes App Store Connect lists for the display class, in either orientation | sides 320 to 3,840 px, long side at most 2.3 times the short; tablets 1,080 to 7,680 px at 9:16 or 16:9; feature graphic exactly 1024 x 500 |
+| Alpha channel | not allowed | not allowed |
+| File size | none stated | 8 MB; feature graphic 15 MB |
+
+Wrong sizes, alpha and oversize files are errors; a count outside the limits is a warning (images past the
+maximum are not uploaded). The editor's export window runs the same check after it writes.
+
 ## Speed and repeatability
 
 Images render in parallel (`--jobs`, default the number of CPU cores up to 8). Each screenshot is decoded

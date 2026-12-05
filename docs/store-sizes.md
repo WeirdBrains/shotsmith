@@ -66,6 +66,10 @@ Notes
   and ignore the flag.
 - Every image Shotsmith writes is an opaque RGB PNG, which satisfies both stores' no-alpha rules.
 
+The limits `shotsmith check` enforces are listed in [Export](export.md#store-limits). Apple takes only the
+pixel sizes it lists for each display class (`apple_accepted` in `crates/shotsmith-core/src/store.rs`);
+update that table with the catalog.
+
 ## Updating the catalog
 
 Sizes live in `crates/shotsmith-core/src/sizes.rs`. Change that file and this page together, update the

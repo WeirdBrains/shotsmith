@@ -40,6 +40,7 @@ fn examples(name: &str) -> &'static str {
         "import-text" => {
             "shotsmith import\\-text my\\-listing text.csv\nshotsmith import\\-text my\\-listing fr.json \\-\\-locale fr \\-\\-dry\\-run"
         }
+        "check" => "shotsmith check out\nshotsmith check out \\-\\-strict",
         "sizes" => "shotsmith sizes \\-\\-store play\\-store\nshotsmith sizes \\-\\-json",
         _ => "",
     }
@@ -48,6 +49,7 @@ fn examples(name: &str) -> &'static str {
 fn exit_status(name: &str) -> &'static str {
     match name {
         "validate" => "0 if the project has no errors (and no warnings with \\fB\\-\\-strict\\fR), 1 if it has, 2 on a usage error.",
+        "check" => "0 if the images meet the limits (and no warnings with \\fB\\-\\-strict\\fR), 1 if not, 2 on a usage error.",
         _ => "0 on success, 1 if the command failed (the reason is printed to standard error), 2 on a usage error.",
     }
 }

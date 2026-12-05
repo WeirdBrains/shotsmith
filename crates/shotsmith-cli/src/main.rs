@@ -13,7 +13,7 @@ use shotsmith_core::sizes::{self, SizeSpec, Store};
 use shotsmith_core::strings::{self, ExportFilter, Format};
 use shotsmith_core::{Error, scaffold};
 
-use cli::{Cli, Command, ExportTextArgs, ImportTextArgs, ManArgs, NewArgs, RenderArgs, SizesArgs, ValidateArgs};
+use cli::{CheckArgs, Cli, Command, ExportTextArgs, ImportTextArgs, ManArgs, NewArgs, RenderArgs, SizesArgs, ValidateArgs};
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -24,6 +24,7 @@ fn main() -> ExitCode {
         Command::Sizes(a) => list_sizes(a),
         Command::ExportText(a) => export_text(a),
         Command::ImportText(a) => import_text(a),
+        Command::Check(a) => check(a),
         Command::Man(a) => write_man(a),
     };
     match result {
@@ -110,6 +111,21 @@ fn validate(a: ValidateArgs) -> Result<ExitCode, Error> {
         return Ok(ExitCode::from(1));
     }
     println!("ok: {} screens, {} locales ({warnings} warnings)", project.screens.len(), project.export_locales().len());
+    Ok(ExitCode::SUCCESS)
+}
+
+fn check(a: CheckArgs) -> Result<ExitCode, Error> {
+    let issues = shotsmith_core::store::check_output(&a.dir)?;
+    for i in &issues {
+        println!("{i}");
+    }
+    let errors = issues.iter().filter(|i| i.severity == Severity::Error).count();
+    let warnings = issues.len() - errors;
+    if errors > 0 || (a.strict && warnings > 0) {
+        println!("{errors} errors, {warnings} warnings");
+        return Ok(ExitCode::from(1));
+    }
+    println!("ok: the images in {} meet the store limits ({warnings} warnings)", a.dir.display());
     Ok(ExitCode::SUCCESS)
 }
 

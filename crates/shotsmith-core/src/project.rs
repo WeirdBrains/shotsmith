@@ -1385,6 +1385,25 @@ impl Project {
             }
         }
 
+        // Store limits: how many images each exported size gets.
+        if !self.screens.is_empty() {
+            let selected: Vec<&SizeSpec> = if self.export.sizes.is_empty() {
+                sizes::defaults().collect()
+            } else {
+                self.export.sizes.iter().filter_map(|s| sizes::find(s)).collect()
+            };
+            for size in selected {
+                let n = self.screens.iter().filter(|s| s.applies_to(size)).count();
+                // An opt-in size nothing is made for is simply not exported.
+                if n == 0 && size.opt_in {
+                    continue;
+                }
+                if let Some(m) = crate::store::check_count(size, n) {
+                    warn(&mut out, format!("{}: {m}", size.id));
+                }
+            }
+        }
+
         if let Some(base) = base_dir {
             for p in self.asset_paths() {
                 if check_asset_path(p).is_ok() && !base.join(p).is_file() {
@@ -1600,8 +1619,29 @@ mod tests {
         p
     }
 
+    /// The findings, without the store count warnings a one-screen test project always gets.
     fn messages(p: &Project) -> Vec<String> {
-        p.validate(None).into_iter().map(|i| i.to_string()).collect()
+        p.validate(None).into_iter().map(|i| i.to_string()).filter(|m| !is_count(m)).collect()
+    }
+
+    fn is_count(m: &str) -> bool {
+        (m.contains("Google Play") || m.contains("the App Store")) && (m.contains(" needs at least ") || m.contains(" takes at most "))
+    }
+
+    #[test]
+    fn store_counts_are_checked_for_the_exported_sizes() {
+        let mut p = sample();
+        let all: Vec<String> = p.validate(None).into_iter().map(|i| i.to_string()).filter(|m| is_count(m)).collect();
+        assert!(all.contains(&"warning: play-phone: 1 image; Google Play needs at least 2 for Phone, 9:16".to_string()), "{all:?}");
+        assert!(!all.iter().any(|m| m.contains("play-feature")), "nothing made for the opt-in feature graphic: {all:?}");
+        p.export.sizes = vec!["ios-iphone-6.9".into()];
+        let one = p.screens[0].clone();
+        p.screens = (0..11).map(|i| Screen { id: format!("s{i}"), ..one.clone() }).collect();
+        let all: Vec<String> = p.validate(None).into_iter().map(|i| i.to_string()).filter(|m| is_count(m)).collect();
+        assert_eq!(all.len(), 1, "{all:?}");
+        assert!(all[0].starts_with("warning: ios-iphone-6.9: 11 images; the App Store takes at most 10"), "{all:?}");
+        p.screens.truncate(10);
+        assert!(!messages(&p).iter().chain(p.validate(None).iter().map(|i| i.to_string()).collect::<Vec<_>>().iter()).any(|m| is_count(m)));
     }
 
     #[test]
@@ -1799,7 +1839,7 @@ mod tests {
         assert!(m.iter().any(|s| s.contains("not found")), "{m:?}");
         std::fs::create_dir_all(dir.path().join("assets")).unwrap();
         std::fs::write(dir.path().join("assets/home.png"), b"x").unwrap();
-        assert!(p.validate(Some(dir.path())).is_empty());
+        assert!(p.validate(Some(dir.path())).iter().all(|i| is_count(&i.message)));
     }
 
     #[test]

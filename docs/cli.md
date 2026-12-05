@@ -4,8 +4,8 @@
 project, plans the images and calls the core. The editor (planned) uses the same core.
 
 Man pages, with every flag and environment variable, are in [man/](../man/): `shotsmith(1)`,
-`shotsmith-render(1)`, `shotsmith-new(1)`, `shotsmith-validate(1)`, `shotsmith-sizes(1)`, `shotsmith-export-text(1)`
-and `shotsmith-import-text(1)`. They are generated
+`shotsmith-render(1)`, `shotsmith-new(1)`, `shotsmith-validate(1)`, `shotsmith-sizes(1)`, `shotsmith-export-text(1)`,
+`shotsmith-import-text(1)` and `shotsmith-check(1)`. They are generated
 from the command definitions (`shotsmith man --out man`, a maintainer command), and a test fails when they
 are out of date.
 
@@ -42,6 +42,12 @@ screens and no screenshots. It never overwrites an existing project file.
 
 Reports errors and warnings (see [Project format](project-format.md#validation)). Exit status 1 if there are
 errors, or warnings with `--strict`.
+
+### `shotsmith check [DIR]`
+
+Checks rendered images (default folder `out`) against the stores' limits: pixel size for the device,
+no alpha, file size, and the number of images per device and locale ([Export](export.md#store-limits)).
+Exit status 1 for wrong sizes, alpha or oversize files, and for count warnings with `--strict`.
 
 ### `shotsmith sizes`
 

@@ -187,7 +187,7 @@ fn version_and_help_work() {
     assert!(s(&v.stdout).starts_with("shotsmith "));
     let h = shotsmith(&["--help"]);
     let t = s(&h.stdout);
-    for c in ["render", "new", "validate", "sizes"] {
+    for c in ["render", "new", "validate", "sizes", "check"] {
         assert!(t.contains(c), "{c}");
     }
     assert!(!t.lines().any(|l| l.trim_start().starts_with("man ")), "the maintainer command stays hidden");
@@ -214,6 +214,53 @@ fn the_committed_example_validates_and_matches_what_new_creates() {
             "{name:?} differs; regenerate examples/trailmix with `shotsmith new`"
         );
     }
+}
+
+#[test]
+fn check_passes_rendered_output_and_fails_on_a_bad_image() {
+    let t = tempfile::tempdir().unwrap();
+    let p = t.path().join("p");
+    assert!(shotsmith(&["new", p.to_str().unwrap()]).status.success());
+    let out = t.path().join("out");
+    let r = shotsmith(&[
+        "render",
+        p.to_str().unwrap(),
+        "--out",
+        out.to_str().unwrap(),
+        "--size",
+        "ios-iphone-6.9,play-phone,play-feature",
+        "--locale",
+        "en",
+        "--quiet",
+    ]);
+    assert!(r.status.success(), "{}", s(&r.stderr));
+    let ok = shotsmith(&["check", out.to_str().unwrap()]);
+    assert!(ok.status.success(), "{}", s(&ok.stdout));
+    assert!(s(&ok.stdout).starts_with("ok:"), "{}", s(&ok.stdout));
+    // An alpha channel and a wrong size are errors.
+    let bad = out.join("play-store/play-phone/en/99-bad.png");
+    image::RgbaImage::new(1080, 1920).save(&bad).unwrap();
+    image::RgbImage::new(300, 300).save(out.join("play-store/play-phone/en/98-small.png")).unwrap();
+    let f = shotsmith(&["check", out.to_str().unwrap()]);
+    assert_eq!(f.status.code(), Some(1));
+    let o = s(&f.stdout);
+    assert!(o.contains("99-bad.png: has an alpha channel"), "{o}");
+    assert!(o.contains("98-small.png: 300 x 300: each side must be between 320 and 3840"), "{o}");
+    // Too many images is only a warning, unless --strict.
+    std::fs::remove_file(&bad).unwrap();
+    std::fs::remove_file(out.join("play-store/play-phone/en/98-small.png")).unwrap();
+    let en = out.join("play-store/play-phone/en");
+    let first = std::fs::read_dir(&en).unwrap().next().unwrap().unwrap().path();
+    for i in 0..5 {
+        std::fs::copy(&first, en.join(format!("5{i}-copy.png"))).unwrap();
+    }
+    let w = shotsmith(&["check", out.to_str().unwrap()]);
+    assert!(w.status.success());
+    assert!(s(&w.stdout).contains("takes at most 8"), "{}", s(&w.stdout));
+    assert_eq!(shotsmith(&["check", out.to_str().unwrap(), "--strict"]).status.code(), Some(1));
+    let none = shotsmith(&["check", t.path().to_str().unwrap()]);
+    assert_eq!(none.status.code(), Some(1));
+    assert!(s(&none.stderr).contains("no images found"), "{}", s(&none.stderr));
 }
 
 #[test]

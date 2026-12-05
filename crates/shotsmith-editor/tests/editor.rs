@@ -266,6 +266,9 @@ fn export_writes_the_same_files_as_the_command_line() {
     assert!(h.state().export.open);
     let out = dir.path().join("out-editor");
     h.state_mut().export.out = out.display().to_string();
+    // A leftover with an alpha channel in the folder is reported with the export's notes.
+    std::fs::create_dir_all(out.join("play-store/play-phone/en")).unwrap();
+    image::RgbaImage::new(1080, 1920).save(out.join("play-store/play-phone/en/01-old.png")).unwrap();
     h.state_mut().export.sizes = ["ios-iphone-6.9", "play-feature"].into_iter().collect();
     settle(&mut h);
     let b = h.get_by_role_and_label(Role::Button, "Export");
@@ -280,7 +283,8 @@ fn export_writes_the_same_files_as_the_command_line() {
         h.run();
     }
     let last = h.state().export.last.clone();
-    let Some(Ok((n, _, _))) = last else { panic!("export failed: {last:?}") };
+    let Some(Ok((n, _, notes))) = last else { panic!("export failed: {last:?}") };
+    assert!(notes.iter().any(|m| m.ends_with("01-old.png: has an alpha channel; the stores take opaque images only")), "{notes:?}");
     // One feature graphic (only the first screen renders at it) plus four screens, in two locales.
     assert_eq!(n, 10);
 

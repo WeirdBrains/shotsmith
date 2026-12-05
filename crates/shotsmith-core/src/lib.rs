@@ -17,6 +17,7 @@ pub mod samples;
 pub mod scaffold;
 pub mod scripts;
 pub mod sizes;
+pub mod store;
 pub mod strings;
 pub mod text;
 

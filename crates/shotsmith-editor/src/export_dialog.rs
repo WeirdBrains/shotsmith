@@ -107,7 +107,12 @@ impl ExportDialog {
             let progress = move |_: &export::Job, _: &Path| {
                 counter.fetch_add(1, Ordering::Relaxed);
             };
-            export::run_report(&project, &base, &jobs, &out2, export::default_workers(), &progress).map_err(|e| e.to_string())
+            let mut rep = export::run_report(&project, &base, &jobs, &out2, export::default_workers(), &progress).map_err(|e| e.to_string())?;
+            // The store limits over the whole output folder: counts per device and locale, sizes, alpha.
+            if let Ok(issues) = shotsmith_core::store::check_output(&out2) {
+                rep.notes.extend(issues.iter().map(|i| i.message.clone()));
+            }
+            Ok(rep)
         };
         let handle = if self.inline {
             let r = work();
