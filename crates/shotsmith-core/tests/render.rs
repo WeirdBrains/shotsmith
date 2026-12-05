@@ -1,0 +1,305 @@
+//! Pixel-level tests of the renderer: what lands where, determinism and store rules.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use image::{GenericImageView, RgbImage, Rgba, RgbaImage};
+use shotsmith_core::color::Color;
+use shotsmith_core::export::{self, ExportOptions};
+use shotsmith_core::project::{Background, Bleed, Localized, Project, Screen, ScreenshotRef, Shadow, ShotOverride, Stop};
+use shotsmith_core::sizes;
+use shotsmith_core::{Assets, Renderer, encode_png};
+
+const BLUE: Color = Color::rgb(0, 0, 255);
+const RED: [u8; 3] = [255, 0, 0];
+
+/// A project directory with one 400x800 red screenshot and a plain template: blue background,
+/// no shadow, square corners, screenshot fully inside with 100 units of padding.
+fn fixture() -> (tempfile::TempDir, Project) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("assets")).unwrap();
+    RgbaImage::from_pixel(400, 800, Rgba([255, 0, 0, 255])).save(dir.path().join("assets/shot.png")).unwrap();
+    let mut p = Project::new("T");
+    p.template.background = Background::Solid { color: BLUE };
+    p.template.shot.shadow = Shadow { dx: 0.0, dy: 0.0, blur: 0.0, color: Color::rgba(0, 0, 0, 0) };
+    p.template.shot.radius = 0.0;
+    p.template.shot.padding = 100.0;
+    p.template.shot.bleed = Bleed::None;
+    p.screens.push(Screen {
+        id: "one".into(),
+        screenshot: ScreenshotRef::Path("assets/shot.png".into()),
+        headline: Localized::default(),
+        subtitle: Localized::default(),
+        background: None,
+        shot: None,
+        sizes: Some(vec!["app-store".into(), "play-store".into()]),
+    });
+    (dir, p)
+}
+
+fn render(dir: &Path, p: &Project, size: &str, locale: &str) -> RgbImage {
+    let mut r = Renderer::new(p, Arc::new(Assets::new(dir))).unwrap();
+    r.render(&p.screens[0], sizes::find(size).unwrap(), locale, false).unwrap()
+}
+
+fn px(img: &RgbImage, x: u32, y: u32) -> [u8; 3] {
+    img.get_pixel(x, y).0
+}
+
+#[test]
+fn renders_background_padding_and_screenshot_in_the_right_places() {
+    let (dir, p) = fixture();
+    let img = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    assert_eq!(img.dimensions(), (1320, 2868));
+    assert_eq!(px(&img, 5, 5), [0, 0, 255], "background in the corner");
+    assert_eq!(px(&img, 660, 1434), RED, "screenshot in the middle");
+    // Padding is 100 units = 132 px. The 1:2 screenshot is width-limited: 1320 - 264 = 1056 wide and
+    // 2112 tall, centered vertically (top edge at 378, bottom edge at 2490).
+    assert_eq!(px(&img, 132 + 3, 1434), RED);
+    assert_eq!(px(&img, 132 - 3, 1434), [0, 0, 255]);
+    assert_eq!(px(&img, 660, 378 + 3), RED);
+    assert_eq!(px(&img, 660, 378 - 3), [0, 0, 255]);
+    assert_eq!(px(&img, 660, 2490 - 3), RED);
+    assert_eq!(px(&img, 660, 2490 + 3), [0, 0, 255]);
+}
+
+#[test]
+fn corner_radius_cuts_the_corners_only() {
+    let (dir, mut p) = fixture();
+    p.template.shot.radius = 200.0;
+    let img = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    assert_eq!(px(&img, 132 + 2, 378 + 2), [0, 0, 255], "corner is cut away");
+    assert_eq!(px(&img, 132 + 2, 1434), RED, "edge midpoints stay");
+    assert_eq!(px(&img, 660, 378 + 2), RED);
+}
+
+#[test]
+fn shadow_darkens_the_background_below_the_screenshot() {
+    let (dir, mut p) = fixture();
+    let plain = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    p.template.shot.shadow = Shadow { dx: 0.0, dy: 30.0, blur: 60.0, color: Color::rgba(0, 0, 0, 200) };
+    let shadowed = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    // Just below the screenshot's bottom edge (y = 2490).
+    let (x, y) = (660, 2490 + 12);
+    assert_eq!(px(&plain, x, y), [0, 0, 255]);
+    assert!(px(&shadowed, x, y)[2] < 200, "{:?}", px(&shadowed, x, y));
+    // Far from the shot nothing changed.
+    assert_eq!(px(&shadowed, 3, 3), [0, 0, 255]);
+    // The shot itself is unchanged.
+    assert_eq!(px(&shadowed, 660, 1434), RED);
+}
+
+#[test]
+fn tilt_moves_corners_and_keeps_the_center() {
+    let (dir, mut p) = fixture();
+    p.screens[0].shot = Some(ShotOverride { rotation: Some(20.0), ..Default::default() });
+    let img = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    assert_eq!(px(&img, 660, 1434), RED);
+    // The untilted top-left corner area is no longer covered by the shot.
+    assert_eq!(px(&img, 132 + 4, 378 + 4), [0, 0, 255]);
+}
+
+#[test]
+fn offset_and_scale_move_and_resize_the_screenshot() {
+    let (dir, mut p) = fixture();
+    p.screens[0].shot = Some(ShotOverride { scale: Some(0.5), offset_x: Some(200.0), ..Default::default() });
+    let img = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    // Center moved right by 200 units = 264 px.
+    assert_eq!(px(&img, 660 + 264, 1434), RED);
+    assert_eq!(px(&img, 660 + 264, 1434 - 500), RED);
+    assert_eq!(px(&img, 660 + 264, 1434 - 600), [0, 0, 255], "half-size shot is only 1056 px tall");
+    assert_eq!(px(&img, 660 - 400, 1434), [0, 0, 255]);
+}
+
+#[test]
+fn bleed_edge_runs_off_the_canvas_bottom() {
+    let (dir, mut p) = fixture();
+    p.template.shot.bleed = Bleed::Edge;
+    let img = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    // Width = 1320 - 2*132 = 1056 -> height 2112 < available, so it is centered (no bleed needed).
+    assert_eq!(px(&img, 660, 1434), RED);
+    assert_eq!(px(&img, 660, 2868 - 3), [0, 0, 255]);
+    // A taller screenshot does bleed.
+    RgbaImage::from_pixel(400, 1200, Rgba([255, 0, 0, 255])).save(dir.path().join("assets/tall.png")).unwrap();
+    p.screens[0].screenshot = ScreenshotRef::Path("assets/tall.png".into());
+    let img = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    assert_eq!(px(&img, 660, 2868 - 1), RED, "reaches the bottom edge");
+    assert_eq!(px(&img, 660, 132 - 3), [0, 0, 255]);
+    assert_eq!(px(&img, 660, 132 + 3), RED, "starts one padding below the top when there is no text");
+}
+
+#[test]
+fn gradient_background_runs_between_its_stops() {
+    let (dir, mut p) = fixture();
+    p.template.background = Background::Linear {
+        angle: 180.0,
+        stops: vec![Stop { at: 0.0, color: Color::rgb(255, 255, 255) }, Stop { at: 1.0, color: Color::rgb(0, 0, 0) }],
+    };
+    let img = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    assert!(px(&img, 5, 2).iter().all(|&c| c > 250));
+    assert!(px(&img, 5, 2865).iter().all(|&c| c < 5));
+}
+
+#[test]
+fn image_background_covers_and_dims() {
+    let (dir, mut p) = fixture();
+    RgbaImage::from_pixel(100, 100, Rgba([0, 200, 0, 255])).save(dir.path().join("assets/bg.png")).unwrap();
+    p.template.background = Background::Image { path: "assets/bg.png".into(), fit: Default::default(), dim: 0.0, color: Color::BLACK };
+    let img = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    assert_eq!(px(&img, 5, 5), [0, 200, 0]);
+    assert_eq!(px(&img, 1315, 2860), [0, 200, 0]);
+    p.template.background = Background::Image { path: "assets/bg.png".into(), fit: Default::default(), dim: 0.5, color: Color::BLACK };
+    let dim = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    assert!((98..=102).contains(&px(&dim, 5, 5)[1]));
+}
+
+fn with_headline(p: &mut Project) {
+    p.screens[0].headline =
+        Localized::ByLocale([("en".to_string(), "Hello world".to_string()), ("de".to_string(), "Hallo Welt wie geht es dir".to_string())].into());
+    p.locales = vec!["en".into(), "de".into()];
+    p.template.headline.color = Color::WHITE;
+}
+
+#[test]
+fn headline_is_drawn_above_the_screenshot_and_follows_the_locale() {
+    let (dir, mut p) = fixture();
+    with_headline(&mut p);
+    let no_text = render(
+        dir.path(),
+        &Project {
+            screens: {
+                let mut s = p.screens.clone();
+                s[0].headline = Localized::default();
+                s
+            },
+            ..p.clone()
+        },
+        "ios-iphone-6.9",
+        "en",
+    );
+    let en = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    let de = render(dir.path(), &p, "ios-iphone-6.9", "de");
+    let lit = |img: &RgbImage, y0: u32, y1: u32| {
+        (y0..y1)
+            .flat_map(|y| (0..1320).map(move |x| (x, y)))
+            .filter(|&(x, y)| img.get_pixel(x, y).0[0] > 128 && img.get_pixel(x, y).0[1] > 128)
+            .count()
+    };
+    assert_eq!(lit(&no_text, 0, 400), 0);
+    assert!(lit(&en, 100, 400) > 1000, "white text pixels in the top band");
+    assert_ne!(en.as_raw(), de.as_raw(), "German text differs from English");
+    // Text takes room at the top, so the centered shot sits lower than it did without text (378 px).
+    assert_eq!(px(&en, 660, 378 + 3), [0, 0, 255]);
+    assert_eq!(px(&en, 660, 2490 + 3), RED);
+}
+
+#[test]
+fn missing_locale_falls_back_to_the_default_locale() {
+    let (dir, mut p) = fixture();
+    with_headline(&mut p);
+    let en = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    let fr = render(dir.path(), &p, "ios-iphone-6.9", "fr");
+    assert_eq!(en.as_raw(), fr.as_raw());
+}
+
+#[test]
+fn side_layout_puts_text_left_and_screenshot_right_on_the_feature_graphic() {
+    let (dir, mut p) = fixture();
+    with_headline(&mut p);
+    let img = render(dir.path(), &p, "play-feature", "en");
+    assert_eq!(img.dimensions(), (1024, 500));
+    let lit_cols: Vec<u32> = (0..1024).filter(|&x| (0..500).any(|y| img.get_pixel(x, y).0[0] > 200 && img.get_pixel(x, y).0[1] > 200)).collect();
+    assert!(!lit_cols.is_empty());
+    assert!(*lit_cols.iter().max().unwrap() < 512, "text stays in the left column");
+    let red_cols: Vec<u32> = (0..1024).filter(|&x| (0..500).any(|y| img.get_pixel(x, y).0 == RED)).collect();
+    assert!(*red_cols.iter().min().unwrap() > 470, "screenshot is in the right part");
+}
+
+#[test]
+fn every_catalog_size_renders_at_its_exact_dimensions_without_alpha() {
+    let (dir, mut p) = fixture();
+    with_headline(&mut p);
+    let assets = Arc::new(Assets::new(dir.path()));
+    let mut r = Renderer::new(&p, assets).unwrap();
+    for size in sizes::CATALOG {
+        for landscape in [false, true] {
+            let img = r.render(&p.screens[0], size, "en", landscape).unwrap();
+            assert_eq!(img.dimensions(), size.dims(landscape), "{} landscape={landscape}", size.id);
+        }
+        let png = encode_png(&r.render(&p.screens[0], size, "en", false).unwrap()).unwrap();
+        let decoded = image::load_from_memory(&png).unwrap();
+        assert_eq!(decoded.color(), image::ColorType::Rgb8, "{} must have no alpha channel", size.id);
+        assert_eq!(decoded.dimensions(), size.dims(false));
+    }
+}
+
+#[test]
+fn rendering_twice_gives_identical_bytes() {
+    let (dir, mut p) = fixture();
+    with_headline(&mut p);
+    p.template.shot.shadow = Shadow { dx: 0.0, dy: 40.0, blur: 80.0, color: Color::rgba(0, 0, 0, 120) };
+    p.template.shot.radius = 80.0;
+    p.screens[0].shot = Some(ShotOverride { rotation: Some(-7.0), ..Default::default() });
+    p.template.background = Background::Linear {
+        angle: 160.0,
+        stops: vec![Stop { at: 0.0, color: Color::rgb(20, 30, 100) }, Stop { at: 1.0, color: Color::rgb(110, 60, 200) }],
+    };
+    let a = encode_png(&render(dir.path(), &p, "ios-iphone-6.5", "de")).unwrap();
+    let b = encode_png(&render(dir.path(), &p, "ios-iphone-6.5", "de")).unwrap();
+    assert_eq!(a, b);
+    // Rendering with a renderer that has already drawn something else is also identical.
+    let mut r = Renderer::new(&p, Arc::new(Assets::new(dir.path()))).unwrap();
+    r.render(&p.screens[0], sizes::find("play-phone").unwrap(), "en", false).unwrap();
+    let c = encode_png(&r.render(&p.screens[0], sizes::find("ios-iphone-6.5").unwrap(), "de", false).unwrap()).unwrap();
+    assert_eq!(a, c);
+}
+
+#[test]
+fn export_writes_the_planned_tree_and_is_independent_of_the_job_count() {
+    let (dir, mut p) = fixture();
+    with_headline(&mut p);
+    let opts = ExportOptions { sizes: Some(vec!["play-phone".into(), "play-feature".into()]), ..Default::default() };
+    let jobs = export::plan(&p, &opts).unwrap();
+    assert_eq!(jobs.len(), 4);
+    let out1 = tempfile::tempdir().unwrap();
+    let out4 = tempfile::tempdir().unwrap();
+    let noop = |_: &export::Job, _: &Path| {};
+    let w1 = export::run(&p, dir.path(), &jobs, out1.path(), 1, &noop).unwrap();
+    let w4 = export::run(&p, dir.path(), &jobs, out4.path(), 4, &noop).unwrap();
+    assert_eq!(w1.len(), 4);
+    for j in &jobs {
+        let a = std::fs::read(out1.path().join(&j.path)).unwrap();
+        let b = std::fs::read(out4.path().join(&j.path)).unwrap();
+        assert_eq!(a, b, "{}", j.path.display());
+    }
+    assert!(out1.path().join("play-store/play-phone/de/01-one.png").is_file());
+    assert!(out1.path().join("play-store/play-feature/en/01-one.png").is_file());
+    assert_eq!(w4.len(), w1.len());
+    let img = image::open(out1.path().join("play-store/play-phone/en/01-one.png")).unwrap();
+    assert_eq!(img.dimensions(), (1080, 1920));
+}
+
+#[test]
+fn a_missing_screenshot_for_a_size_is_a_clear_error() {
+    let (dir, mut p) = fixture();
+    p.screens[0].screenshot = ScreenshotRef::ByClass([("tablet".to_string(), "assets/shot.png".to_string())].into());
+    let mut r = Renderer::new(&p, Arc::new(Assets::new(dir.path()))).unwrap();
+    let e = r.render(&p.screens[0], sizes::find("play-phone").unwrap(), "en", false).unwrap_err().to_string();
+    assert!(e.contains("no screenshot for size play-phone"), "{e}");
+}
+
+#[test]
+fn project_fonts_are_loaded_and_unknown_families_fail() {
+    let (dir, mut p) = fixture();
+    with_headline(&mut p);
+    p.template.headline.family = Some("Nonexistent Sans".into());
+    let mut r = Renderer::new(&p, Arc::new(Assets::new(dir.path()))).unwrap();
+    let e = r.render(&p.screens[0], sizes::find("play-phone").unwrap(), "en", false).unwrap_err().to_string();
+    assert!(e.contains("Nonexistent Sans"), "{e}");
+    // A project font: reuse the bundled Inter file under a project path.
+    std::fs::write(dir.path().join("assets/extra.ttf"), include_bytes!("../fonts/Inter-Bold.ttf")).unwrap();
+    p.fonts = vec!["assets/extra.ttf".into()];
+    p.template.headline.family = Some("Inter".into());
+    let mut r = Renderer::new(&p, Arc::new(Assets::new(dir.path()))).unwrap();
+    assert!(r.render(&p.screens[0], sizes::find("play-phone").unwrap(), "en", false).is_ok());
+}

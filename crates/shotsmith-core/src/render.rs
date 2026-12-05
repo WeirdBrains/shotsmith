@@ -1,0 +1,173 @@
+//! The renderer: draws a [`Scene`] into an opaque RGB image.
+
+use std::sync::Arc;
+
+use image::{RgbImage, RgbaImage};
+use tiny_skia::{FillRule, FilterQuality, Paint, Pattern, Pixmap, PixmapPaint, SpreadMode, Transform};
+
+use crate::assets::Assets;
+use crate::error::{Error, Result};
+use crate::layout::{self, Context, Scene, SceneBackground, ShotPlacement};
+use crate::project::{ImageFit, Project, Screen};
+use crate::raster::{self, Rect};
+use crate::sizes::SizeSpec;
+use crate::text::TextEngine;
+
+/// Draws scenes. Holds the font engine, so keep one per thread and reuse it.
+pub struct Renderer<'a> {
+    project: &'a Project,
+    assets: Arc<Assets>,
+    text: TextEngine,
+}
+
+impl<'a> Renderer<'a> {
+    /// A renderer for `project`, loading the project's fonts through `assets`.
+    pub fn new(project: &'a Project, assets: Arc<Assets>) -> Result<Self> {
+        let mut fonts = Vec::new();
+        for f in &project.fonts {
+            fonts.push(assets.bytes(f)?);
+        }
+        Ok(Renderer { project, assets, text: TextEngine::new(fonts) })
+    }
+
+    /// The font engine, for callers that need to measure text.
+    pub fn text_engine(&mut self) -> &mut TextEngine {
+        &mut self.text
+    }
+
+    /// Lays out `screen` for `size` at its export dimensions.
+    pub fn scene(&mut self, screen: &Screen, size: &SizeSpec, locale: &str, landscape: bool) -> Result<Scene> {
+        let (w, h) = size.dims(landscape);
+        self.scene_sized(screen, size, w, h, locale)
+    }
+
+    /// Lays out `screen` at an explicit pixel size (for previews and thumbnails).
+    pub fn scene_sized(&mut self, screen: &Screen, size: &SizeSpec, width: u32, height: u32, locale: &str) -> Result<Scene> {
+        let ctx = Context { project: self.project, assets: &self.assets };
+        layout::compute(&ctx, &mut self.text, screen, size, width, height, locale)
+    }
+
+    /// Lays out and draws `screen` for `size`.
+    pub fn render(&mut self, screen: &Screen, size: &SizeSpec, locale: &str, landscape: bool) -> Result<RgbImage> {
+        let mut scene = self.scene(screen, size, locale, landscape)?;
+        self.draw(&mut scene)
+    }
+
+    /// Draws a scene.
+    pub fn draw(&mut self, scene: &mut Scene) -> Result<RgbImage> {
+        let mut pm = Pixmap::new(scene.width, scene.height)
+            .ok_or_else(|| Error::Render(format!("cannot allocate a {}x{} canvas", scene.width, scene.height)))?;
+        draw_background(&mut pm, &scene.background);
+        if let Some(shot) = &scene.shot {
+            draw_shadow(&mut pm, shot)?;
+            draw_shot(&mut pm, shot)?;
+        }
+        for t in &mut scene.texts {
+            self.text.draw(&mut t.layout, t.rect.x.round() as i32, t.rect.y.round() as i32, &mut pm);
+        }
+        Ok(flatten(&pm))
+    }
+}
+
+fn draw_background(pm: &mut Pixmap, bg: &SceneBackground) {
+    match bg {
+        SceneBackground::Solid(c) => raster::fill_solid(pm, *c),
+        SceneBackground::Linear { angle, stops } => raster::fill_linear_gradient(pm, *angle, stops),
+        SceneBackground::Image { image, fit, dim, color } => {
+            raster::fill_solid(pm, *color);
+            let (cw, ch) = (pm.width() as f32, pm.height() as f32);
+            let (iw, ih) = (image.width() as f32, image.height() as f32);
+            let scale = match fit {
+                ImageFit::Cover => (cw / iw).max(ch / ih),
+                ImageFit::Contain => (cw / iw).min(ch / ih),
+            };
+            let (tw, th) = ((iw * scale).round().max(1.0) as u32, (ih * scale).round().max(1.0) as u32);
+            let scaled: RgbaImage = raster::resize(image, tw, th);
+            if let Some(src) = raster::pixmap_from_image(&scaled) {
+                let x = ((cw - tw as f32) / 2.0).round() as i32;
+                let y = ((ch - th as f32) / 2.0).round() as i32;
+                pm.draw_pixmap(x, y, src.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+            }
+            if *dim > 0.0 {
+                raster::dim_pixmap(pm, *dim);
+            }
+        }
+    }
+}
+
+fn rotation_transform(shot: &ShotPlacement) -> Transform {
+    let (cx, cy) = shot.rect.center();
+    Transform::from_rotate_at(shot.rotation, cx, cy)
+}
+
+fn draw_shadow(pm: &mut Pixmap, shot: &ShotPlacement) -> Result<()> {
+    let sh = shot.shadow;
+    if sh.color.a == 0 {
+        return Ok(());
+    }
+    let path = raster::rounded_rect_path(shot.rect, shot.radius).ok_or_else(|| Error::Render("screenshot has no area".into()))?;
+    let ts = rotation_transform(shot).post_translate(sh.dx, sh.dy);
+    let Some(moved) = path.transform(ts) else { return Ok(()) };
+    let b = moved.bounds();
+    let pad = (sh.sigma * 3.0).ceil() + 2.0;
+    // Limit the mask to the canvas plus a margin, so tall bleeding screenshots stay cheap but edges stay correct.
+    let (cw, ch) = (pm.width() as f32, pm.height() as f32);
+    let x0 = (b.left() - pad).max(-pad).floor();
+    let y0 = (b.top() - pad).max(-pad).floor();
+    let x1 = (b.right() + pad).min(cw + pad).ceil();
+    let y1 = (b.bottom() + pad).min(ch + pad).ceil();
+    if x1 <= x0 || y1 <= y0 {
+        return Ok(());
+    }
+    let (mw, mh) = ((x1 - x0) as u32, (y1 - y0) as u32);
+    let Some(mut mask) = Pixmap::new(mw, mh) else { return Ok(()) };
+    let mut paint = Paint::default();
+    paint.set_color_rgba8(0, 0, 0, 255);
+    paint.anti_alias = true;
+    mask.fill_path(&moved, &paint, FillRule::Winding, Transform::from_translate(-x0, -y0), None);
+    let mut alpha: Vec<u8> = mask.pixels().iter().map(|p| p.alpha()).collect();
+    raster::blur_alpha(&mut alpha, mw as usize, mh as usize, sh.sigma);
+    let strength = u32::from(sh.color.a);
+    for (dst, a) in mask.pixels_mut().iter_mut().zip(&alpha) {
+        let a = (u32::from(*a) * strength + 127) / 255;
+        let c = |v: u8| ((u32::from(v) * a + 127) / 255) as u8;
+        *dst = tiny_skia::PremultipliedColorU8::from_rgba(c(sh.color.r), c(sh.color.g), c(sh.color.b), a as u8).expect("premultiplied");
+    }
+    pm.draw_pixmap(x0 as i32, y0 as i32, mask.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+    Ok(())
+}
+
+fn draw_shot(pm: &mut Pixmap, shot: &ShotPlacement) -> Result<()> {
+    let Rect { x, y, w, h } = shot.rect;
+    let scaled = raster::resize(&shot.image, w as u32, h as u32);
+    let src = raster::pixmap_from_image(&scaled).ok_or_else(|| Error::Render("cannot allocate the screenshot".into()))?;
+    let path = raster::rounded_rect_path(shot.rect, shot.radius).ok_or_else(|| Error::Render("screenshot has no area".into()))?;
+    let quality = if shot.rotation == 0.0 { FilterQuality::Nearest } else { FilterQuality::Bicubic };
+    let paint = Paint {
+        anti_alias: true,
+        shader: Pattern::new(src.as_ref(), SpreadMode::Pad, quality, 1.0, Transform::from_translate(x, y)),
+        ..Paint::default()
+    };
+    pm.fill_path(&path, &paint, FillRule::Winding, rotation_transform(shot), None);
+    Ok(())
+}
+
+/// Drops the alpha channel. The background is opaque, so every pixel is already opaque.
+fn flatten(pm: &Pixmap) -> RgbImage {
+    let mut out = RgbImage::new(pm.width(), pm.height());
+    for (dst, src) in out.pixels_mut().zip(pm.pixels()) {
+        dst.0 = [src.red(), src.green(), src.blue()];
+    }
+    out
+}
+
+/// Encodes an image as PNG with fixed encoder settings, so equal pixels give equal bytes.
+pub fn encode_png(img: &RgbImage) -> Result<Vec<u8>> {
+    use image::ImageEncoder;
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+    let mut out = Vec::new();
+    PngEncoder::new_with_quality(&mut out, CompressionType::Default, FilterType::Adaptive)
+        .write_image(img.as_raw(), img.width(), img.height(), image::ExtendedColorType::Rgb8)
+        .map_err(|e| Error::Render(format!("PNG encode failed: {e}")))?;
+    Ok(out)
+}

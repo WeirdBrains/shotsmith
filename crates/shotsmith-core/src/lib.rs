@@ -1,11 +1,21 @@
 //! Shotsmith render core: the project model, store size catalog, layout and deterministic renderer
 //! behind the `shotsmith` command line and the editor.
 
+pub mod assets;
 pub mod color;
 pub mod error;
+pub mod export;
+pub mod layout;
 pub mod project;
+pub mod raster;
+pub mod render;
+pub mod samples;
+pub mod scaffold;
 pub mod sizes;
+pub mod text;
 
+pub use assets::Assets;
 pub use color::Color;
 pub use error::{Error, Result};
 pub use project::Project;
+pub use render::{Renderer, encode_png};
