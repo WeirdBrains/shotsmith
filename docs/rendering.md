@@ -40,7 +40,7 @@ screenshot goes.
 
 ## Drawing order
 
-1. Background: solid, linear gradient or image.
+1. Background: solid, linear or radial gradient, or image.
 2. Drop shadow of the screenshot, blurred.
 3. The screenshot, clipped to a rounded rectangle, resized with a Lanczos filter to its exact pixel size
    (tilted screenshots are resampled bicubically).

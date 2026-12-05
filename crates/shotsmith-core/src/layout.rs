@@ -34,6 +34,15 @@ pub enum SceneBackground {
         /// Stops.
         stops: Vec<Stop>,
     },
+    /// A radial gradient.
+    Radial {
+        /// Center as fractions of the canvas width and height.
+        center: (f32, f32),
+        /// Reach of the last stop as a fraction of the canvas diagonal.
+        radius: f32,
+        /// Stops.
+        stops: Vec<Stop>,
+    },
     /// An image.
     Image {
         /// Decoded image.
@@ -170,6 +179,9 @@ fn scene_background(ctx: &Context<'_>, bg: &Background) -> Result<SceneBackgroun
     Ok(match bg {
         Background::Solid { color } => SceneBackground::Solid(*color),
         Background::Linear { angle, stops } => SceneBackground::Linear { angle: *angle, stops: stops.clone() },
+        Background::Radial { center_x, center_y, radius, stops } => {
+            SceneBackground::Radial { center: (*center_x, *center_y), radius: *radius, stops: stops.clone() }
+        }
         Background::Image { path, fit, dim, color } => SceneBackground::Image { image: ctx.assets.image(path)?, fit: *fit, dim: *dim, color: *color },
     })
 }

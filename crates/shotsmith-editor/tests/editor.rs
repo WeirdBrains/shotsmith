@@ -242,6 +242,18 @@ fn background_type_and_colors_are_edited_in_the_inspector() {
     settle(&mut h);
     let p = h.state().project().unwrap();
     assert!(matches!(p.template.background, shotsmith_core::project::Background::Solid { .. }), "{:?}", p.template.background);
+    h.get_by_label("Type").click();
+    settle(&mut h);
+    h.get_by_label("Radial gradient").click();
+    settle(&mut h);
+    let p = h.state().project().unwrap();
+    assert!(matches!(p.template.background, shotsmith_core::project::Background::Radial { .. }), "{:?}", p.template.background);
+    h.get_by_label("Sunset").click();
+    settle(&mut h);
+    let p = h.state().project().unwrap();
+    let shotsmith_core::project::Background::Linear { stops, .. } = &p.template.background else { panic!("{:?}", p.template.background) };
+    assert_eq!(stops.len(), 3, "presets can have more than two stops");
+    assert!(h.state().canvas.error.is_none());
 }
 
 #[test]

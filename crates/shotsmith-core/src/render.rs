@@ -106,6 +106,7 @@ fn draw_background(pm: &mut Pixmap, bg: &SceneBackground) {
     match bg {
         SceneBackground::Solid(c) => raster::fill_solid(pm, *c),
         SceneBackground::Linear { angle, stops } => raster::fill_linear_gradient(pm, *angle, stops),
+        SceneBackground::Radial { center, radius, stops } => raster::fill_radial_gradient(pm, center.0, center.1, *radius, stops),
         SceneBackground::Image { image, fit, dim, color } => {
             raster::fill_solid(pm, *color);
             let (cw, ch) = (pm.width() as f32, pm.height() as f32);

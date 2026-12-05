@@ -178,6 +178,25 @@ pub fn fill_linear_gradient(pm: &mut Pixmap, angle_deg: f32, stops: &[Stop]) {
     }
 }
 
+/// Fills the whole pixmap with an opaque radial gradient around (`cx`, `cy`) (fractions of the width and
+/// height) reaching the last stop at `radius` times the canvas diagonal, with the same dither as the
+/// linear gradient.
+pub fn fill_radial_gradient(pm: &mut Pixmap, cx: f32, cy: f32, radius: f32, stops: &[Stop]) {
+    let (w, h) = (pm.width() as usize, pm.height() as usize);
+    let (ox, oy) = (cx * w as f32, cy * h as f32);
+    let reach = (radius * (w as f32).hypot(h as f32)).max(1.0);
+    let px = pm.pixels_mut();
+    for y in 0..h {
+        for x in 0..w {
+            let t = ((x as f32 + 0.5 - ox).hypot(y as f32 + 0.5 - oy) / reach).clamp(0.0, 1.0);
+            let rgb = sample_stops(stops, t);
+            let thr = (f32::from(BAYER8[(y & 7) * 8 + (x & 7)]) + 0.5) / 64.0;
+            let q = |v: f32| (v + thr).floor().clamp(0.0, 255.0) as u8;
+            px[y * w + x] = PremultipliedColorU8::from_rgba(q(rgb[0]), q(rgb[1]), q(rgb[2]), 255).expect("opaque");
+        }
+    }
+}
+
 /// Fills the pixmap with an opaque color.
 pub fn fill_solid(pm: &mut Pixmap, color: Color) {
     pm.fill(tiny_skia::Color::from_rgba8(color.r, color.g, color.b, 255));
@@ -270,6 +289,18 @@ mod tests {
         fill_linear_gradient(&mut pm, 90.0, &stops);
         assert!(pm.pixel(0, 8).unwrap().red() > 240 && pm.pixel(0, 8).unwrap().blue() < 16);
         assert!(pm.pixel(63, 8).unwrap().blue() > 240 && pm.pixel(63, 8).unwrap().red() < 16);
+    }
+
+    #[test]
+    fn radial_gradient_runs_from_the_center_outward() {
+        let mut pm = Pixmap::new(100, 100).unwrap();
+        let stops = [Stop { at: 0.0, color: Color::rgb(255, 255, 255) }, Stop { at: 1.0, color: Color::rgb(0, 0, 0) }];
+        fill_radial_gradient(&mut pm, 0.5, 0.5, 0.5, &stops);
+        assert!(pm.pixel(50, 50).unwrap().red() > 247);
+        assert!(pm.pixel(0, 0).unwrap().red() < 20, "corners are near the last stop");
+        assert!(pm.pixel(50, 10).unwrap().red().abs_diff(pm.pixel(10, 50).unwrap().red()) <= 1, "round");
+        fill_radial_gradient(&mut pm, 0.0, 0.0, 0.5, &stops);
+        assert!(pm.pixel(0, 0).unwrap().red() > 247 && pm.pixel(99, 99).unwrap().red() < 8, "the center can move");
     }
 
     #[test]

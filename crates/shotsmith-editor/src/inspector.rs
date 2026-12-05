@@ -93,13 +93,86 @@ fn answer(ed: &mut Editor, a: Ask) {
 fn first_color(bg: &Background) -> Color {
     match bg {
         Background::Solid { color } => *color,
-        Background::Linear { stops, .. } => stops.first().map_or(Color::BLACK, |s| s.color),
+        Background::Linear { stops, .. } | Background::Radial { stops, .. } => stops.first().map_or(Color::BLACK, |s| s.color),
         Background::Image { color, .. } => *color,
     }
 }
 
 fn darker(c: Color) -> Color {
     Color::rgb(c.r / 2, c.g / 2, c.b / 2)
+}
+
+fn hex(c: &str) -> Color {
+    c.parse().unwrap_or(Color::BLACK)
+}
+
+fn stops2(a: &str, b: &str) -> Vec<Stop> {
+    vec![Stop { at: 0.0, color: hex(a) }, Stop { at: 1.0, color: hex(b) }]
+}
+
+/// Ready-made backgrounds offered under the background properties.
+pub fn background_presets() -> Vec<(&'static str, Background)> {
+    vec![
+        ("Indigo", Background::Linear { angle: 160.0, stops: stops2("#1b2a6b", "#6a3cc9") }),
+        ("Ocean", Background::Linear { angle: 165.0, stops: stops2("#0b3a5c", "#1fb5c9") }),
+        (
+            "Sunset",
+            Background::Linear {
+                angle: 150.0,
+                stops: vec![
+                    Stop { at: 0.0, color: hex("#3b1c5a") },
+                    Stop { at: 0.55, color: hex("#c2410c") },
+                    Stop { at: 1.0, color: hex("#fbbf24") },
+                ],
+            },
+        ),
+        ("Forest", Background::Linear { angle: 170.0, stops: stops2("#0f2e22", "#2f9e62") }),
+        ("Graphite", Background::Linear { angle: 180.0, stops: stops2("#2a2d34", "#0e0f12") }),
+        ("Spotlight", Background::Radial { center_x: 0.5, center_y: 0.38, radius: 0.62, stops: stops2("#3d4a8f", "#0b0d1a") }),
+        (
+            "Glow",
+            Background::Radial {
+                center_x: 0.5,
+                center_y: 0.0,
+                radius: 0.8,
+                stops: vec![
+                    Stop { at: 0.0, color: hex("#ff8a5b") },
+                    Stop { at: 0.45, color: hex("#8e2d6e") },
+                    Stop { at: 1.0, color: hex("#1a0f2e") },
+                ],
+            },
+        ),
+        ("Paper", Background::Solid { color: hex("#f4f1ea") }),
+    ]
+}
+
+fn stop_rows(ui: &mut Ui, stops: &mut Vec<Stop>) {
+    let mut remove = None;
+    let n = stops.len();
+    for (k, s) in stops.iter_mut().enumerate() {
+        num(ui, &format!("Stop {} position", k + 1), &mut s.at, 0.0..=1.0, 0.005);
+        color(ui, &format!("Stop {} color", k + 1), &mut s.color);
+        if n > 2 {
+            ui.label("");
+            if ui.small_button(format!("Remove stop {}", k + 1)).clicked() {
+                remove = Some(k);
+            }
+            ui.end_row();
+        }
+    }
+    if let Some(k) = remove {
+        stops.remove(k);
+    }
+    ui.label("");
+    if ui.button("Add stop").clicked() {
+        let last = stops.last().map_or(Color::WHITE, |s| s.color);
+        let at = stops.last().map_or(1.0, |s| s.at);
+        if let Some(prev) = stops.last_mut() {
+            prev.at = (at - 0.1).max(0.0);
+        }
+        stops.push(Stop { at, color: last });
+    }
+    ui.end_row();
 }
 
 fn background(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope, asks: &mut Vec<Ask>) {
@@ -110,13 +183,19 @@ fn background(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope, asks: &mut V
         let mut kind = match bg {
             Background::Solid { .. } => 0,
             Background::Linear { .. } => 1,
+            Background::Radial { .. } => 3,
             Background::Image { .. } => 2,
         };
-        if choice(ui, "Type", &mut kind, &[(0, "Solid color"), (1, "Linear gradient"), (2, "Image")]) {
+        if choice(ui, "Type", &mut kind, &[(0, "Solid color"), (1, "Linear gradient"), (3, "Radial gradient"), (2, "Image")]) {
             let c = first_color(&before);
+            let stops = match &before {
+                Background::Linear { stops, .. } | Background::Radial { stops, .. } => stops.clone(),
+                _ => vec![Stop { at: 0.0, color: c }, Stop { at: 1.0, color: darker(c) }],
+            };
             match kind {
                 0 => bg = Background::Solid { color: Color::rgb(c.r, c.g, c.b) },
-                1 => bg = Background::Linear { angle: 160.0, stops: vec![Stop { at: 0.0, color: c }, Stop { at: 1.0, color: darker(c) }] },
+                1 => bg = Background::Linear { angle: 160.0, stops },
+                3 => bg = Background::Radial { center_x: 0.5, center_y: 0.4, radius: 0.6, stops },
                 _ => asks.push(Ask::BackgroundImage),
             }
         }
@@ -127,32 +206,14 @@ fn background(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope, asks: &mut V
             Background::Linear { angle, stops } => {
                 num(ui, "Angle", angle, -360.0..=360.0, 1.0);
                 note(ui, "0 runs bottom to top, 90 left to right, 180 top to bottom");
-                let mut remove = None;
-                let n = stops.len();
-                for (k, s) in stops.iter_mut().enumerate() {
-                    num(ui, &format!("Stop {} position", k + 1), &mut s.at, 0.0..=1.0, 0.005);
-                    color(ui, &format!("Stop {} color", k + 1), &mut s.color);
-                    if n > 2 {
-                        ui.label("");
-                        if ui.small_button(format!("Remove stop {}", k + 1)).clicked() {
-                            remove = Some(k);
-                        }
-                        ui.end_row();
-                    }
-                }
-                if let Some(k) = remove {
-                    stops.remove(k);
-                }
-                ui.label("");
-                if ui.button("Add stop").clicked() {
-                    let last = stops.last().map_or(Color::WHITE, |s| s.color);
-                    let at = stops.last().map_or(1.0, |s| s.at);
-                    if let Some(prev) = stops.last_mut() {
-                        prev.at = (at - 0.1).max(0.0);
-                    }
-                    stops.push(Stop { at, color: last });
-                }
-                ui.end_row();
+                stop_rows(ui, stops);
+            }
+            Background::Radial { center_x, center_y, radius, stops } => {
+                num(ui, "Center X", center_x, -2.0..=3.0, 0.005);
+                num(ui, "Center Y", center_y, -2.0..=3.0, 0.005);
+                num(ui, "Radius", radius, 0.01..=4.0, 0.005);
+                note(ui, "Center as fractions of the width and height; radius as a fraction of the diagonal");
+                stop_rows(ui, stops);
             }
             Background::Image { path, fit, dim, color: c } => {
                 let l = ui.label("Image");
@@ -166,6 +227,14 @@ fn background(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope, asks: &mut V
                 choice(ui, "Fit", fit, &[(ImageFit::Cover, "Cover (crop)"), (ImageFit::Contain, "Contain (letterbox)")]);
                 num(ui, "Dim", dim, 0.0..=1.0, 0.01);
                 color(ui, "Letterbox color", c);
+            }
+        }
+    });
+    ui.label(egui::RichText::new("Presets").strong());
+    ui.horizontal_wrapped(|ui| {
+        for (name, preset) in background_presets() {
+            if ui.small_button(name).on_hover_text("Use this background").clicked() {
+                bg = preset;
             }
         }
     });

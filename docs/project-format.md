@@ -44,7 +44,7 @@ well in git. `shotsmith new` creates a working example; `shotsmith validate` che
 |---|---|
 | `layout` | `auto` (default), `stack` (text above or below the screenshot) or `side` (text beside it). `auto` picks `side` when the canvas is wider than 1.2:1 |
 | `side_scale` | Multiplier for every design unit in the side layout, so one template also fits the short feature graphic. Default `0.5` |
-| `background` | Solid, linear gradient or image (below) |
+| `background` | Solid, linear or radial gradient, or image (below) |
 | `headline`, `subtitle` | Text styles |
 | `text` | Where the text block sits |
 | `shot` | How the screenshot is drawn |
@@ -54,12 +54,16 @@ well in git. `shotsmith new` creates a working example; `shotsmith validate` che
 ```json
 { "type": "solid", "color": "#101828" }
 { "type": "linear", "angle": 160, "stops": [ { "at": 0, "color": "#1b2a6b" }, { "at": 1, "color": "#6a3cc9" } ] }
+{ "type": "radial", "center_x": 0.5, "center_y": 0.35, "radius": 0.6, "stops": [ { "at": 0, "color": "#3d4a8f" }, { "at": 1, "color": "#0b0d1a" } ] }
 { "type": "image", "path": "assets/bg.jpg", "fit": "cover", "dim": 0.25 }
 ```
 
 - A linear gradient's `angle` is in degrees clockwise from "up": 0 runs bottom to top, 90 left to right,
-  180 top to bottom. Stops need positions from 0 to 1 in increasing order. Gradients are rendered with
-  a small ordered dither so dark gradients do not band.
+  180 top to bottom. Stops need positions from 0 to 1 in increasing order; there can be any number of
+  them (at least two). Gradients are rendered with a small ordered dither so dark gradients do not band.
+- A radial gradient starts at the center (`center_x` and `center_y` are fractions of the canvas width and
+  height, default `0.5`; values outside 0 to 1 put the center off the canvas) and reaches its last stop
+  at `radius`, a fraction of the canvas diagonal (default `0.6`). Beyond that the last color continues.
 - An image background `fit` is `cover` (scale to fill, crop the rest) or `contain` (fit inside, fill the
   rest with `color`). `dim` darkens it with a black overlay from 0 to 1 so text stays readable.
 

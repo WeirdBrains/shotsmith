@@ -114,6 +114,14 @@ fn black() -> Color {
     Color::BLACK
 }
 
+fn half() -> f32 {
+    0.5
+}
+
+fn default_radial_radius() -> f32 {
+    0.6
+}
+
 /// A canvas background.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
@@ -127,6 +135,20 @@ pub enum Background {
     Linear {
         /// Direction in degrees.
         angle: f32,
+        /// At least two stops.
+        stops: Vec<Stop>,
+    },
+    /// A radial gradient: the first stop at the center, the last at `radius` and beyond.
+    Radial {
+        /// Horizontal center as a fraction of the canvas width (0.5 is the middle).
+        #[serde(default = "half")]
+        center_x: f32,
+        /// Vertical center as a fraction of the canvas height.
+        #[serde(default = "half")]
+        center_y: f32,
+        /// Distance from the center to the last stop, as a fraction of the canvas diagonal.
+        #[serde(default = "default_radial_radius")]
+        radius: f32,
         /// At least two stops.
         stops: Vec<Stop>,
     },
@@ -888,15 +910,16 @@ impl Project {
                 if !angle.is_finite() {
                     err(out, format!("{at}: angle must be a number"));
                 }
-                if stops.len() < 2 {
-                    err(out, format!("{at}: a gradient needs at least two stops"));
+                Self::validate_stops(stops, at, out);
+            }
+            Background::Radial { center_x, center_y, radius, stops } => {
+                if !(-2.0..=3.0).contains(center_x) || !(-2.0..=3.0).contains(center_y) {
+                    err(out, format!("{at}: center_x and center_y must be between -2 and 3"));
                 }
-                if stops.iter().any(|s| !(0.0..=1.0).contains(&s.at)) {
-                    err(out, format!("{at}: stop positions must be between 0 and 1"));
+                if !(0.01..=4.0).contains(radius) {
+                    err(out, format!("{at}: radius must be between 0.01 and 4"));
                 }
-                if stops.windows(2).any(|w| w[1].at < w[0].at) {
-                    err(out, format!("{at}: stops must be in increasing order"));
-                }
+                Self::validate_stops(stops, at, out);
             }
             Background::Image { path, dim, .. } => {
                 if let Err(m) = check_asset_path(path) {
@@ -906,6 +929,19 @@ impl Project {
                     err(out, format!("{at}: dim must be between 0 and 1"));
                 }
             }
+        }
+    }
+
+    fn validate_stops(stops: &[Stop], at: &str, out: &mut Vec<Issue>) {
+        let err = |out: &mut Vec<Issue>, m: String| out.push(Issue { severity: Severity::Error, message: m });
+        if stops.len() < 2 {
+            err(out, format!("{at}: a gradient needs at least two stops"));
+        }
+        if stops.iter().any(|s| !(0.0..=1.0).contains(&s.at)) {
+            err(out, format!("{at}: stop positions must be between 0 and 1"));
+        }
+        if stops.windows(2).any(|w| w[1].at < w[0].at) {
+            err(out, format!("{at}: stops must be in increasing order"));
         }
     }
 
@@ -1003,6 +1039,24 @@ mod tests {
         assert!(s.applies_to(feature) && !s.applies_to(phone));
         s.sizes = Some(vec!["wide".into(), "phone".into()]);
         assert!(s.applies_to(feature) && s.applies_to(phone));
+    }
+
+    #[test]
+    fn radial_backgrounds_round_trip_and_validate() {
+        let p = Project::from_json(
+            r##"{"schema":1,"name":"x","template":{"background":{"type":"radial","stops":[{"at":0,"color":"#ffffff"},{"at":1,"color":"#000000"}]},
+            "headline":{"weight":800,"size":84,"color":"#ffffff","line_height":1.1},"subtitle":{"weight":600,"size":40,"color":"#ffffff","line_height":1.3},
+            "text":{"margin_y":120,"margin_x":70,"gap":26,"side_width":0.46},"shot":{"padding":90,"radius":70,"shadow":{"dx":0,"dy":30,"blur":80,"color":"#00000066"},"scale":1}},
+            "screens":[{"id":"a","screenshot":"a.png","headline":"Hi"}]}"##,
+        )
+        .unwrap();
+        let Background::Radial { center_x, center_y, radius, .. } = &p.template.background else { panic!("{:?}", p.template.background) };
+        assert_eq!((*center_x, *center_y, *radius), (0.5, 0.5, 0.6));
+        assert!(messages(&p).is_empty(), "{:?}", messages(&p));
+        let mut bad = p.clone();
+        bad.template.background = Background::Radial { center_x: 0.5, center_y: 9.0, radius: 0.0, stops: vec![] };
+        let m = messages(&bad).join("\n");
+        assert!(m.contains("center_x and center_y") && m.contains("radius must be") && m.contains("two stops"), "{m}");
     }
 
     #[test]

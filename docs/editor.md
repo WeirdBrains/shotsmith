@@ -75,8 +75,9 @@ Text styles (font, weight, size, color, alignment, line height) and the layout a
 
 ## The inspector
 
-- **Background**: solid color, linear gradient (angle, any number of stops) or image (choose a file,
-  cover or contain, dim, letterbox color).
+- **Background**: solid color, linear gradient (angle, any number of stops), radial gradient (center,
+  radius, any number of stops) or image (choose a file, cover or contain, dim, letterbox color). The
+  presets below the properties set a ready-made background in one click.
 - **Screenshot**: padding, corner radius, bleed, offset, scale, tilt and the drop shadow (offset, blur,
   color).
 - **Headline** and **Subtitle**: font family (the bundled Inter or a project font), weight, size, color,
