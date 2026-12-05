@@ -255,7 +255,7 @@ passing, and the work pushed to main.
 - Generated sample screenshots (a fictional app drawn by us) and a ready-to-render example project.
 - Man page, per-feature docs, tests (unit, pixel checks, determinism, CLI integration).
 
-### M2: editor
+### M2: editor (done 2026-12-05)
 
 - eframe app, chromeless window, project open, save, save as and recent projects.
 - Canvas with the live (core-rendered) preview; drag the screenshot and text, snap guides, resize and
@@ -265,6 +265,10 @@ passing, and the work pushed to main.
 - Undo and redo (command stack), autosave and crash recovery.
 - Export dialog (sizes, locales) using the same export planner as the CLI.
 - Headless UI tests (virtual display only, seeded demo project).
+- Notes on what shipped: the editor edits "all screens" (template) or "this screen" (override) through a scope
+  switch; text can be moved and scaled (new `offset_x`, `offset_y`, `scale` model fields); undo is a whole-project
+  snapshot stack; autosave is a hidden sibling file. Deferred: font download (M4), a canvas drop target that
+  replaces the screenshot (dropping adds screens; use Replace in the inspector), file-change detection in the asset cache.
 
 ### M3: frames, gradients, shadows, tilt, multi-shot
 

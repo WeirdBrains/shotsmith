@@ -2,6 +2,31 @@
 
 Running notes for whoever picks up Shotsmith next. Dated entries, newest first.
 
+## 2026-12-05: milestone 2 done (editor)
+
+- Commits on main: core text pose and scene outlines, core editing model (history, documents, hit-testing,
+  drags, scoped edits), then the `shotsmith-editor` crate with docs, man page, CI step and screenshot.
+  See `git log`.
+- What works: open, save, save as, new project, recent projects, recovery from autosave; canvas preview from
+  the core renderer (half scale while dragging, full on release); drag, scale and rotate the screenshot, drag
+  and scale text, with snap guides; layers panel; inspector for every M1 model field; thumbnail strip with
+  add, duplicate, remove and reorder (buttons or sideways drag); size and locale switchers; import by file
+  dialog and drag-and-drop; undo and redo; export dialog that runs the same planner and runner as the CLI.
+  Guide: [docs/editor.md](docs/editor.md).
+- Design: the editor is thin. Editing logic lives in core `edit`, `document` and `history` with unit tests;
+  previews render on worker threads with a latest-wins mailbox. Window is undecorated and draws its own bar
+  (close only under tiling window managers, detected from environment variables).
+- Checks run (Linux x86_64 only): fmt, clippy `-D warnings`, `cargo test --workspace` (13 editor tests using
+  egui_kittest, headless without a GPU). Screenshots were taken in a virtual X display with a clean
+  environment, never the live desktop. Not tested: macOS and Windows runs of the editor, real file dialogs
+  (tests use scripted dialogs), Wayland-native behavior, high-DPI.
+- Known gaps: font download (M4); no canvas drop target to replace a screenshot; asset cache ignores files
+  changed on disk; accessibility is limited to what egui exposes.
+- Maintainer notes: the editor man page is generated with `shotsmith-editor --man-out man` and a test fails
+  if it is stale. egui's default fonts lack many symbols (arrows, bullets) and kittest panics on missing
+  glyphs, so use plain text labels.
+- Next: milestone 3 (frames, radial gradients, multi-shot layouts).
+
 ## 2026-12-05: milestone 1 done (render core and CLI)
 
 - Commits on main: plan and docs skeleton, project model and size catalog, renderer/export/samples,
