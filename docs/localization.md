@@ -51,6 +51,25 @@ In the editor, switch the canvas to a locale other than the default: the Screen 
 **Screenshot in LOCALE** with **Use a LOCALE screenshot…** (one image for every size in that locale) and
 **Use the DEFAULT screenshot** to go back. Removing a locale removes its entries.
 
+## Right-to-left locales
+
+Arabic, Hebrew, Persian, Urdu and the other right-to-left languages (`ar`, `he`/`iw`, `fa`, `ur`, `ps`, `sd`,
+`ug`, `yi`, `dv`, `ckb`, `ks`, `arc`, with or without a region) are shaped right to left by the text engine
+(bidirectional text, with Latin words and numbers inside it, works too). With the template's `mirror_rtl`
+(on by default) the layout follows: left- and right-aligned text swap, and the side layout's text column
+moves to the other side, with the screenshot opposite. Centered text, offsets and panoramas are not
+mirrored. Turn it off with `"mirror_rtl": false` or **Mirror for right-to-left** in the editor's Layout
+section.
+
+The bundled font has no Arabic or Hebrew letters: add a font that covers the script. A render notes
+characters no loaded font has a glyph for, naming the script.
+
+## Long translations
+
+Set `max_lines` on the text styles or `max_height` on the text block and turn on `shrink`: text over a
+limit is made smaller until it fits, only where it is too long. Without `shrink` it is noted instead. See
+[fitting text](rendering.md#fitting-text).
+
 ## Translating: text export and import
 
 Hand translators a file instead of the project. Every string has a key, `SCREEN.FIELD`
@@ -104,4 +123,4 @@ set `family` in the template's text styles. See [Rendering](rendering.md).
 
 ## Not yet
 
-Right-to-left layout checks and the fastlane folder layout are planned for milestone 4 in [PLAN.md](../PLAN.md).
+The fastlane folder layout is planned for milestone 4 in [PLAN.md](../PLAN.md).

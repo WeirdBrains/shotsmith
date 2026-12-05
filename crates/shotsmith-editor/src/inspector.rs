@@ -509,6 +509,11 @@ fn style_rows(ui: &mut Ui, st: &mut TextStyle, families: &[String]) {
     }
     choice(ui, "Align", &mut st.align, &[(TextAlign::Left, "Left"), (TextAlign::Center, "Center"), (TextAlign::Right, "Right")]);
     num(ui, "Line height", &mut st.line_height, 0.5..=4.0, 0.01);
+    let mut ml = st.max_lines.unwrap_or(0) as f32;
+    if num(ui, "Max lines", &mut ml, 0.0..=20.0, 0.05) {
+        let n = ml.round() as u32;
+        st.max_lines = (n > 0).then_some(n);
+    }
 }
 
 fn scrim_rows(ui: &mut Ui, scrim: &mut Option<Scrim>) {
@@ -691,6 +696,14 @@ fn layout(ui: &mut Ui, p: &mut Project) {
         num(ui, "Text margin sides", &mut t.text.margin_x, 0.0..=2000.0, 1.0);
         num(ui, "Headline-subtitle gap", &mut t.text.gap, 0.0..=2000.0, 1.0);
         num(ui, "Side text column", &mut t.text.side_width, 0.1..=1.0, 0.005);
+        let mut mh = t.text.max_height.unwrap_or(0.0);
+        if num(ui, "Max text height", &mut mh, 0.0..=5000.0, 1.0) {
+            t.text.max_height = (mh > 0.0).then_some(mh);
+        }
+        check(ui, "Shrink text to fit", &mut t.text.shrink);
+        check(ui, "Mirror for right-to-left", &mut t.mirror_rtl);
+        note(ui, "Max lines (in the text styles) and max text height of 0 mean no limit; text over a limit shows in Problems, or shrinks to fit");
+        note(ui, "Right-to-left locales (Arabic, Hebrew, Persian, Urdu) swap left and right alignment and the side column");
         note(ui, "Shared by all screens");
     });
 }

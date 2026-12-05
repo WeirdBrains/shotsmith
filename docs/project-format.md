@@ -48,6 +48,7 @@ well in git. `shotsmith new` creates a working example; `shotsmith validate` che
 | `headline`, `subtitle` | Text styles |
 | `text` | Where the text block sits |
 | `shot` | How the screenshot is drawn |
+| `mirror_rtl` | In right-to-left locales swap left and right text alignment and the side layout's text column. Default `true`. See [localization](localization.md#right-to-left-locales) |
 
 ### Background
 
@@ -75,8 +76,9 @@ well in git. `shotsmith new` creates a working example; `shotsmith validate` che
 
 `family` is optional and defaults to the bundled Inter. The bundled weights are 400, 600, 700 and 800; other
 weights use the nearest. `align` is `left`, `center` or `right`. Optional: `accent`, the color of
-`==accent==` spans, and `auto_color` (`true` draws the text white or near-black to match what is under
-it). See [rich text and contrast](rendering.md#rich-text).
+`==accent==` spans; `auto_color` (`true` draws the text white or near-black to match what is under
+it); and `max_lines`, the most lines the text should wrap to. See [rich text and contrast](rendering.md#rich-text)
+and [fitting text](rendering.md#fitting-text).
 
 ### Text block
 
@@ -89,6 +91,8 @@ it). See [rich text and contrast](rendering.md#rich-text).
 | `side_width` | Width of the text column as a fraction of the canvas width (side layout) |
 | `offset_x`, `offset_y` | Nudge of the text after layout, in design units. Default `0`. The screenshot does not move |
 | `scale` | Multiplier for the font sizes and the gap. Default `1` |
+| `max_height` | Optional: the most height the headline, gap and subtitle should take, in design units |
+| `shrink` | `true` makes text that breaks `max_height` or a style's `max_lines` smaller (down to 0.6 of its size) until it fits. Default `false` |
 | `scrim` | Optional shape behind the text: `{ "kind": "box" or "fade", "color", "padding", "radius" }` (padding default 40, radius 28). See [rendering](rendering.md#contrast-auto-color-and-scrims) |
 
 ### Screenshot style

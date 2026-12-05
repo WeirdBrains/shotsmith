@@ -631,3 +631,63 @@ fn markup_changes_the_drawn_text_and_accent_spans_use_the_accent_color() {
     assert!(count_top(&accent, |c| c[0] > 200 && c[1] < 60 && c[2] < 60) > 1000, "red text");
     assert_eq!(count_top(&accent, |c| c[1] > 200), 0, "no white text left");
 }
+
+fn scene_in(dir: &Path, p: &Project, size: &str, locale: &str) -> shotsmith_core::layout::Scene {
+    let mut r = Renderer::new(p, Arc::new(Assets::new(dir))).unwrap();
+    r.scene(&p.screens[0], sizes::find(size).unwrap(), locale, false).unwrap()
+}
+
+#[test]
+fn text_over_its_limits_is_noted_and_shrinks_to_fit() {
+    let (dir, mut p) = fixture();
+    p.screens[0].headline = Localized::All("A headline that is too long for two lines here".into());
+    p.template.headline.max_lines = Some(2);
+    let s = scene_in(dir.path(), &p, "ios-iphone-6.9", "en");
+    assert!(s.notes.iter().any(|n| n == "headline: more lines than its max_lines (2)"), "{:?}", s.notes);
+    let big = s.texts[0].rect.h;
+    p.template.text.shrink = true;
+    let s = scene_in(dir.path(), &p, "ios-iphone-6.9", "en");
+    assert!(s.notes.is_empty(), "{:?}", s.notes);
+    assert_eq!(s.texts[0].layout.lines, 2);
+    assert!(s.texts[0].rect.h < big);
+    // Height limits work the same way, and a limit no shrink can meet is noted.
+    p.template.headline.max_lines = None;
+    p.template.text.max_height = Some(10.0);
+    let s = scene_in(dir.path(), &p, "ios-iphone-6.9", "en");
+    assert_eq!(s.notes, vec!["text: taller than the text block's max_height even at the smallest auto-shrink size".to_string()]);
+    // Text pushed off the canvas is noted.
+    p.template.text.max_height = None;
+    p.template.text.offset_x = 2000.0;
+    let s = scene_in(dir.path(), &p, "ios-iphone-6.9", "en");
+    assert!(s.notes.iter().any(|n| n == "headline: runs off the canvas"), "{:?}", s.notes);
+}
+
+#[test]
+fn right_to_left_locales_mirror_alignment_and_the_side_column() {
+    let (dir, mut p) = fixture();
+    p.locales = vec!["en".into(), "ar".into()];
+    p.screens[0].headline = Localized::All("Hello".into());
+    p.template.headline.align = shotsmith_core::project::TextAlign::Left;
+    let en = scene_in(dir.path(), &p, "ios-iphone-6.9", "en");
+    let ar = scene_in(dir.path(), &p, "ios-iphone-6.9", "ar");
+    let (e, a) = (en.texts[0].ink, ar.texts[0].ink);
+    assert_eq!(e.x, en.texts[0].rect.x, "left aligned in English");
+    assert!((a.right() - ar.texts[0].rect.right()).abs() < 0.5, "right aligned in Arabic");
+    // The side layout puts the text column on the right.
+    let en = scene_in(dir.path(), &p, "play-feature", "en");
+    let ar = scene_in(dir.path(), &p, "play-feature", "ar");
+    assert!(en.texts[0].rect.x < 512.0 && ar.texts[0].rect.x > 512.0, "{:?} {:?}", en.texts[0].rect, ar.texts[0].rect);
+    assert!(en.shot.as_ref().unwrap().rect.x > ar.shot.as_ref().unwrap().rect.x);
+    p.template.mirror_rtl = false;
+    let ar = scene_in(dir.path(), &p, "play-feature", "ar");
+    assert!(ar.texts[0].rect.x < 512.0);
+}
+
+#[test]
+fn text_with_characters_no_font_has_is_noted_with_its_script() {
+    let (dir, mut p) = fixture();
+    p.screens[0].headline = Localized::All("مرحبا بالعالم".into());
+    let s = scene_in(dir.path(), &p, "ios-iphone-6.9", "en");
+    assert_eq!(s.notes.len(), 1, "{:?}", s.notes);
+    assert!(s.notes[0].starts_with("headline: no glyph in the loaded fonts for ") && s.notes[0].contains("(Arabic)"), "{:?}", s.notes);
+}

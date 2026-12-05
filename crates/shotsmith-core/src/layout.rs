@@ -10,8 +10,8 @@ use crate::color::Color;
 use crate::error::{Error, Result};
 use crate::frame::{self, FramePlacement};
 use crate::project::{
-    Arrangement, Background, Bleed, FrameKind, ImageFit, LayoutKind, Project, Screen, Scrim, ScrimKind, ShotStyle, Stop, TextAlign, TextPosition,
-    TextStyle,
+    Arrangement, Background, Bleed, FrameKind, ImageFit, LayoutKind, MIN_FIT_SCALE, Project, Screen, Scrim, ScrimKind, ShotStyle, Stop, TextAlign,
+    TextPosition, TextStyle,
 };
 use crate::raster::{Rect, Span};
 use crate::sizes::SizeSpec;
@@ -24,6 +24,16 @@ pub enum TextRole {
     Headline,
     /// The subtitle.
     Subtitle,
+}
+
+impl TextRole {
+    /// `headline` or `subtitle`.
+    pub fn name(self) -> &'static str {
+        match self {
+            TextRole::Headline => "headline",
+            TextRole::Subtitle => "subtitle",
+        }
+    }
 }
 
 /// The canvas background with its image loaded.
@@ -207,14 +217,14 @@ fn resolve_layout(kind: LayoutKind, width: u32, height: u32) -> LayoutKind {
     }
 }
 
-fn text_spec(text: &str, style: &TextStyle, u: f32) -> TextSpec {
+fn text_spec(text: &str, style: &TextStyle, align: TextAlign, u: f32) -> TextSpec {
     TextSpec {
         text: text.to_string(),
         family: style.family.clone(),
         weight: style.weight,
         size: style.size * u,
         line_height: style.size * u * style.line_height,
-        align: style.align,
+        align,
         color: style.color,
         accent: style.accent,
         auto_color: style.auto_color,
@@ -273,34 +283,78 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
     let image = ctx.assets.image(shot_path)?;
     let style = screen.shot_style(t);
     let tb = screen.text_block(t);
-    let tu = u * tb.scale;
+    let rtl = t.mirror_rtl && crate::scripts::is_rtl(locale);
+    let position = match (rtl && layout_kind == LayoutKind::Side, tb.position) {
+        (true, TextPosition::Start) => TextPosition::End,
+        (true, TextPosition::End) => TextPosition::Start,
+        (false, p) => p,
+    };
     let background = scene_background(ctx, screen.background.as_ref().unwrap_or(&t.background))?;
 
     let mx = tb.margin_x * u;
     let (text_w, text_x) = match layout_kind {
         LayoutKind::Side => {
             let col = tb.side_width * wf;
-            ((col - 2.0 * mx).max(1.0), if tb.position == TextPosition::Start { mx } else { wf - col + mx })
+            ((col - 2.0 * mx).max(1.0), if position == TextPosition::Start { mx } else { wf - col + mx })
         }
         _ => ((wf - 2.0 * mx).max(1.0), mx),
     };
 
-    let mut shaped: Vec<(TextRole, TextAlign, TextLayout)> = Vec::new();
-    for (role, loc, st) in [(TextRole::Headline, &screen.headline, &t.headline), (TextRole::Subtitle, &screen.subtitle, &t.subtitle)] {
-        if let Some(s) = loc.get(locale, &project.default_locale).filter(|s| !s.trim().is_empty()) {
-            shaped.push((role, st.align, text.layout(&text_spec(s, st, tu), text_w)?));
+    // Shape the text, shrinking it step by step while it breaks a limit and the block may shrink.
+    let mut notes = Vec::new();
+    let mut fit = 1.0f32;
+    let (shaped, gap, text_h) = loop {
+        let tu = u * tb.scale * fit;
+        let mut shaped: Vec<(TextRole, TextAlign, Option<u32>, TextLayout)> = Vec::new();
+        for (role, loc, st) in [(TextRole::Headline, &screen.headline, &t.headline), (TextRole::Subtitle, &screen.subtitle, &t.subtitle)] {
+            if let Some(s) = loc.get(locale, &project.default_locale).filter(|s| !s.trim().is_empty()) {
+                let align = match (rtl, st.align) {
+                    (true, TextAlign::Left) => TextAlign::Right,
+                    (true, TextAlign::Right) => TextAlign::Left,
+                    (_, a) => a,
+                };
+                shaped.push((role, align, st.max_lines, text.layout(&text_spec(s, st, align, tu), text_w)?));
+            }
+        }
+        let gap = if shaped.len() == 2 { tb.gap * tu } else { 0.0 };
+        let text_h = if shaped.is_empty() { 0.0 } else { shaped.iter().map(|(_, _, _, l)| l.height).sum::<f32>() + gap };
+        let long: Vec<(TextRole, u32)> = shaped.iter().filter_map(|(r, _, m, l)| m.filter(|m| l.lines > *m as usize).map(|m| (*r, m))).collect();
+        let tall = tb.max_height.is_some_and(|m| text_h > m * u + 0.5);
+        let fits = long.is_empty() && !tall;
+        if fits || !tb.shrink || fit <= MIN_FIT_SCALE + 1e-3 {
+            let still = if tb.shrink { " even at the smallest auto-shrink size" } else { "" };
+            for (r, m) in long {
+                notes.push(format!("{}: more lines than its max_lines ({m}){still}", r.name()));
+            }
+            if tall {
+                notes.push(format!("text: taller than the text block's max_height{still}"));
+            }
+            break (shaped, gap, text_h);
+        }
+        fit = (fit - 0.04).max(MIN_FIT_SCALE);
+    };
+    for (role, _, _, l) in &shaped {
+        if !l.missing.is_empty() {
+            let (scripts, other) = crate::scripts::scripts_of(&l.missing);
+            let mut names: Vec<&str> = scripts.iter().map(|s| s.name()).collect();
+            if other > 0 {
+                names.push("other");
+            }
+            notes.push(format!(
+                "{}: no glyph in the loaded fonts for {} characters ({}); add a font that covers them",
+                role.name(),
+                l.missing.len(),
+                names.join(", ")
+            ));
         }
     }
-    let gap = if shaped.len() == 2 { tb.gap * tu } else { 0.0 };
-    let text_h: f32 = shaped.iter().map(|(_, _, l)| l.height).sum::<f32>() + gap;
     let has_text = !shaped.is_empty();
-    let text_h = if has_text { text_h } else { 0.0 };
 
     // Text block position and the region left for the screenshot.
     let (text_y, region, anchor_end) = match layout_kind {
         LayoutKind::Side => {
             let col = tb.side_width * wf;
-            let region = if tb.position == TextPosition::Start {
+            let region = if position == TextPosition::Start {
                 Rect { x: col, y: 0.0, w: wf - col, h: hf }
             } else {
                 Rect { x: 0.0, y: 0.0, w: wf - col, h: hf }
@@ -309,7 +363,7 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
         }
         _ => {
             let my = tb.margin_y * u;
-            match tb.position {
+            match position {
                 TextPosition::Start => {
                     let bottom = if has_text { my + text_h } else { 0.0 };
                     (my, Rect { x: 0.0, y: bottom, w: wf, h: hf - bottom }, false)
@@ -324,7 +378,7 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
 
     let mut texts = Vec::new();
     let mut y = text_y + tb.offset_y * u;
-    for (role, align, layout) in shaped {
+    for (role, align, _, layout) in shaped {
         let h = layout.height;
         let rect = Rect { x: text_x + tb.offset_x * u, y, w: text_w, h };
         let iw = layout.ink_width.min(text_w);
@@ -336,7 +390,16 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
         texts.push(TextPlacement { role, rect, ink: Rect { x: ix, y, w: iw, h }, layout });
         y += h + gap;
     }
-    let scrim = tb.scrim.filter(|_| !texts.is_empty()).map(|sc| scrim_placement(&sc, &texts, layout_kind, tb.position, u, wf, hf));
+    for tp in &texts {
+        let r = tp.ink;
+        if r.x < -1.0 || r.y < -1.0 || r.right() > wf + 1.0 || r.bottom() > hf + 1.0 {
+            notes.push(format!("{}: runs off the canvas", tp.role.name()));
+        }
+    }
+    if has_text && layout_kind == LayoutKind::Stack && region.h < 0.35 * hf {
+        notes.push("text: leaves little room for the screenshot (less than 35% of the height)".to_string());
+    }
+    let scrim = tb.scrim.filter(|_| !texts.is_empty()).map(|sc| scrim_placement(&sc, &texts, layout_kind, position, u, wf, hf));
 
     let main = piece(ctx, &style, image)?;
     let mut others = Vec::new();
@@ -377,7 +440,7 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
         neighbors: Vec::new(),
         neighbor_texts: Vec::new(),
         scrim,
-        notes: Vec::new(),
+        notes,
     })
 }
 

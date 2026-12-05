@@ -9,7 +9,7 @@ use crate::assets::Assets;
 use crate::color::Color;
 use crate::error::{Error, Result};
 use crate::frame;
-use crate::layout::{self, Context, Outline, Scene, SceneBackground, ScrimPlacement, ShotPlacement, TextRole};
+use crate::layout::{self, Context, Outline, Scene, SceneBackground, ScrimPlacement, ShotPlacement};
 use crate::project::{FrameKind, ImageFit, Project, Screen};
 use crate::raster::{self, Rect, Span};
 use crate::sizes::SizeSpec;
@@ -128,10 +128,7 @@ impl<'a> Renderer<'a> {
             let samples = under(&pm, t.ink);
             let c = t.layout.color();
             if low_contrast(c, &samples) {
-                let name = match t.role {
-                    TextRole::Headline => "headline",
-                    TextRole::Subtitle => "subtitle",
-                };
+                let name = t.role.name();
                 scene.notes.push(format!(
                     "{name}: low contrast against what is under it (below 3:1, the minimum for large text, in places); add a scrim or turn on auto color"
                 ));

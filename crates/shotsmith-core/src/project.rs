@@ -206,11 +206,22 @@ pub struct TextStyle {
     /// `color` is kept; accent spans keep their color).
     #[serde(default, skip_serializing_if = "is_false")]
     pub auto_color: bool,
+    /// The most lines this text should wrap to; more is noted, or shrinks the text when the text
+    /// block has `shrink`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_lines: Option<u32>,
 }
 
 fn is_false(v: &bool) -> bool {
     !*v
 }
+
+fn is_true(v: &bool) -> bool {
+    *v
+}
+
+/// The smallest scale auto-shrink goes to.
+pub const MIN_FIT_SCALE: f32 = 0.6;
 
 /// A shape drawn behind the text so it reads on a busy background.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -281,6 +292,14 @@ pub struct TextBlock {
     /// A shape behind the text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scrim: Option<Scrim>,
+    /// The most height the headline, gap and subtitle together should take, in design units; more is
+    /// noted, or shrinks the text with `shrink`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_height: Option<f32>,
+    /// Make text that breaks `max_height` or a style's `max_lines` smaller, down to [`MIN_FIT_SCALE`]
+    /// of its size, until it fits.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub shrink: bool,
 }
 
 fn is_zero(v: &f32) -> bool {
@@ -618,6 +637,10 @@ pub struct Template {
     pub text: TextBlock,
     /// Screenshot style.
     pub shot: ShotStyle,
+    /// In right-to-left locales (Arabic, Hebrew, Persian, Urdu, ...), swap left and right text alignment
+    /// and put the side layout's text column on the other side.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub mirror_rtl: bool,
 }
 
 fn default_side_scale() -> f32 {
@@ -642,6 +665,7 @@ impl Default for Template {
                 line_height: 1.08,
                 accent: None,
                 auto_color: false,
+                max_lines: None,
             },
             subtitle: TextStyle {
                 family: None,
@@ -652,6 +676,7 @@ impl Default for Template {
                 line_height: 1.3,
                 accent: None,
                 auto_color: false,
+                max_lines: None,
             },
             text: TextBlock {
                 position: TextPosition::Start,
@@ -663,6 +688,8 @@ impl Default for Template {
                 offset_y: 0.0,
                 scale: 1.0,
                 scrim: None,
+                max_height: None,
+                shrink: false,
             },
             shot: ShotStyle {
                 padding: 90.0,
@@ -676,6 +703,7 @@ impl Default for Template {
                 frame: Frame::default(),
                 arrangement: Arrangement::Overlap,
             },
+            mirror_rtl: true,
         }
     }
 }
@@ -1267,6 +1295,14 @@ impl Project {
             }
         }
         Self::validate_text_nudge(&t.text, at, out);
+        if t.text.max_height.is_some_and(|m| !(m.is_finite() && m > 0.0)) {
+            err(out, format!("{at}: text.max_height must be more than 0"));
+        }
+        for (n, st) in [("headline", &t.headline), ("subtitle", &t.subtitle)] {
+            if st.max_lines == Some(0) {
+                err(out, format!("{at}: {n}.max_lines must be at least 1"));
+            }
+        }
         if let Some(sc) = &t.text.scrim
             && !(sc.padding.is_finite() && (0.0..=2000.0).contains(&sc.padding) && sc.radius.is_finite() && (0.0..=1000.0).contains(&sc.radius))
         {

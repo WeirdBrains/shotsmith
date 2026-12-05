@@ -113,6 +113,18 @@ the preview on screen. Two fixes are built in:
 "text": { "position": "start", "scrim": { "kind": "fade", "color": "#000000a0", "padding": 160 } }
 ```
 
+### Fitting text
+
+A translation can be much longer than the original. Limits make that visible, and can fix it:
+
+- `max_lines` on a text style and `max_height` on the text block set limits. Text over a limit is noted
+  (like low contrast: a `shotsmith render` warning, the editor's Problems window).
+- `shrink` on the text block makes the text smaller in steps of 4% (down to 60% of its size) until it
+  is within its limits, per screen, size and locale, so only the long translation shrinks.
+- Without any limits Shotsmith still notes text that runs off the canvas, text that leaves less than
+  35% of the height for the screenshot in the stack layout, and characters that no loaded font has a
+  glyph for (with their script, for example Arabic), which would otherwise draw as boxes.
+
 ## Output format
 
 PNG, 8-bit RGB, no alpha channel, because neither store accepts transparency. Backgrounds are always

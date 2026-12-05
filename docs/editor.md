@@ -97,7 +97,8 @@ Text styles (font, weight, size, color, alignment, line height) and the layout a
   [project format](project-format.md)); the members say which panorama they belong to, and their
   previews and thumbnails show the neighbors' screenshots reaching across the seams.
 - **Layout**: auto, stack or side; the side layout scale; where the text sits and its margins, gap and
-  column width.
+  column width; the maximum text height, **Shrink text to fit** and **Mirror for right-to-left**. The
+  text styles have **Max lines**.
 - **Project**: name, default locale, locales (add and remove; removing deletes that locale's text;
   **Translations…** opens a grid of every string by locale with text export and import, see
   [Localization](localization.md#translating-text-export-and-import)),

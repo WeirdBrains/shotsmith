@@ -115,6 +115,8 @@ pub struct TextLayout {
     pub height: f32,
     /// Number of lines after wrapping.
     pub lines: usize,
+    /// Characters no loaded font has a glyph for, in order, without duplicates.
+    pub missing: Vec<char>,
 }
 
 impl TextLayout {
@@ -209,12 +211,22 @@ impl TextEngine {
         let mut ink_width = 0f32;
         let mut height = 0f32;
         let mut lines = 0;
+        let mut missing: Vec<char> = Vec::new();
         for run in buffer.layout_runs().filter(|_| !spec.text.is_empty()) {
             ink_width = ink_width.max(run.line_w);
             height = height.max(run.line_top + run.line_height);
             lines += 1;
+            for g in run.glyphs.iter().filter(|g| g.glyph_id == 0) {
+                for c in run.text.get(g.start..g.end).unwrap_or("").chars().filter(|c| !c.is_whitespace() && !c.is_control()) {
+                    if !missing.contains(&c) {
+                        missing.push(c);
+                    }
+                }
+            }
         }
-        Ok(TextLayout { buffer, color: spec.color, auto_color: spec.auto_color, ink_width, height, lines })
+        // Runs are in visual order; report characters in reading order.
+        missing.sort_by_key(|c| spec.text.find(*c));
+        Ok(TextLayout { buffer, color: spec.color, auto_color: spec.auto_color, ink_width, height, lines, missing })
     }
 
     /// Draws a layout with its top-left at `(x, y)`. Accent spans keep their color; the rest use the
@@ -316,6 +328,14 @@ mod tests {
         let red = xs(|p| p.red() > 200);
         assert!(blue.len() > 50 && red.len() > 50, "{} {}", blue.len(), red.len());
         assert!(blue.iter().max() < red.iter().min(), "plain text in the layout color, then the accent");
+    }
+
+    #[test]
+    fn characters_without_a_glyph_are_reported() {
+        let mut e = TextEngine::new(vec![]);
+        assert!(e.layout(&spec("Grüße, Ωμέγα, Привет", 40.0), 2000.0).unwrap().missing.is_empty());
+        let l = e.layout(&spec("Hi مرحبا مرحبا 日本", 40.0), 2000.0).unwrap();
+        assert_eq!(l.missing, vec!['م', 'ر', 'ح', 'ب', 'ا', '日', '本'], "{:?}", l.missing);
     }
 
     #[test]

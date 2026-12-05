@@ -560,3 +560,28 @@ fn text_contrast_notes_show_in_problems_and_auto_color_fixes_them() {
     let notes = h.state().canvas.outline.as_ref().unwrap().notes.clone();
     assert!(!notes.iter().any(|n| n.starts_with("headline")), "{notes:?}");
 }
+
+#[test]
+fn text_limits_and_shrink_to_fit_from_the_layout_section() {
+    let (_d, _proj, mut h) = opened(ScriptedDialogs::default());
+    {
+        let p = &mut h.state_mut().doc.as_mut().unwrap().project;
+        p.screens[0].headline = Localized::All("A headline that is too long for two lines here".into());
+        p.template.headline.max_lines = Some(2);
+    }
+    settle(&mut h);
+    let notes = h.state().canvas.outline.as_ref().unwrap().notes.clone();
+    assert!(notes.iter().any(|n| n.starts_with("headline: more lines")), "{notes:?}");
+    h.get_by_label("Layout").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Layout").click();
+    settle(&mut h);
+    h.get_by_label("Shrink text to fit").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Shrink text to fit").click();
+    settle(&mut h);
+    assert!(h.state().project().unwrap().template.text.shrink);
+    settle(&mut h);
+    let notes = h.state().canvas.outline.as_ref().unwrap().notes.clone();
+    assert!(!notes.iter().any(|n| n.starts_with("headline: more lines")), "{notes:?}");
+}

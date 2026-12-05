@@ -15,6 +15,7 @@ pub mod raster;
 pub mod render;
 pub mod samples;
 pub mod scaffold;
+pub mod scripts;
 pub mod sizes;
 pub mod strings;
 pub mod text;
