@@ -208,6 +208,10 @@ fn the_committed_example_validates_and_matches_what_new_creates() {
     assert_eq!(std::fs::read_to_string(ex.join("shotsmith.json")).unwrap(), std::fs::read_to_string(fresh.join("shotsmith.json")).unwrap());
     for entry in std::fs::read_dir(fresh.join("assets")).unwrap() {
         let name = entry.unwrap().file_name();
-        assert_eq!(std::fs::read(ex.join("assets").join(&name)).unwrap(), std::fs::read(fresh.join("assets").join(&name)).unwrap(), "{name:?} differs; regenerate examples/trailmix with `shotsmith new`");
+        assert_eq!(
+            std::fs::read(ex.join("assets").join(&name)).unwrap(),
+            std::fs::read(fresh.join("assets").join(&name)).unwrap(),
+            "{name:?} differs; regenerate examples/trailmix with `shotsmith new`"
+        );
     }
 }
