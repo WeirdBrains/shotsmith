@@ -46,7 +46,7 @@ pub enum Command {
     /// Write the project's text to a CSV or JSON file for translators.
     #[command(
         name = "export-text",
-        long_about = "Writes every headline and subtitle of the project to a file for translators, keyed SCREEN.FIELD (today.headline). CSV has a header row (key, then the default locale and every other locale) and one row per string. JSON maps each key to an object of locale to text; with --locale it maps each key straight to that locale's text, the flat shape most translation tools read. The format follows the file extension, or --format. Without --out the text goes to standard output."
+        long_about = "Writes every headline, subtitle and badge text of the project to a file for translators, keyed SCREEN.FIELD (today.headline, today.badge-1). CSV has a header row (key, then the default locale and every other locale) and one row per string. JSON maps each key to an object of locale to text; with --locale it maps each key straight to that locale's text, the flat shape most translation tools read. The format follows the file extension, or --format. Without --out the text goes to standard output."
     )]
     ExportText(ExportTextArgs),
     /// Read translated text from a CSV or JSON file into the project.

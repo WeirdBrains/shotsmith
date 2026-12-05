@@ -51,7 +51,7 @@ checked against, with the date ([Store sizes](store-sizes.md)). `--store app-sto
 
 ### `shotsmith export-text PROJECT`
 
-Writes every headline and subtitle for translators as CSV or JSON ([Localization](localization.md#translating-text-export-and-import)).
+Writes every headline, subtitle and badge text for translators as CSV or JSON ([Localization](localization.md#translating-text-export-and-import)).
 
 | Option | Meaning |
 |---|---|

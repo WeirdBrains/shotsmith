@@ -585,3 +585,25 @@ fn text_limits_and_shrink_to_fit_from_the_layout_section() {
     let notes = h.state().canvas.outline.as_ref().unwrap().notes.clone();
     assert!(!notes.iter().any(|n| n.starts_with("headline: more lines")), "{notes:?}");
 }
+
+#[test]
+fn badges_are_added_edited_and_removed_in_the_screen_section() {
+    let (_d, _proj, mut h) = opened(ScriptedDialogs::default());
+    h.get_by_label("Add badge").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Add badge").click();
+    settle(&mut h);
+    assert_eq!(h.state().project().unwrap().screens[0].badges.len(), 1);
+    h.get_by_label("Points at the screenshot").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Points at the screenshot").click();
+    settle(&mut h);
+    assert!(h.state().project().unwrap().screens[0].badges[0].pointer.is_some());
+    settle(&mut h);
+    assert!(h.state().canvas.outline.is_some());
+    h.get_by_label("Remove badge 1").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Remove badge 1").click();
+    settle(&mut h);
+    assert!(h.state().project().unwrap().screens[0].badges.is_empty());
+}

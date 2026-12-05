@@ -73,7 +73,7 @@ limit is made smaller until it fits, only where it is too long. Without `shrink`
 ## Translating: text export and import
 
 Hand translators a file instead of the project. Every string has a key, `SCREEN.FIELD`
-(`today.headline`, `today.subtitle`).
+(`today.headline`, `today.subtitle`, and `today.badge-1` for the first badge).
 
 ```sh
 shotsmith export-text my-listing --out text.csv               # every locale, one column each

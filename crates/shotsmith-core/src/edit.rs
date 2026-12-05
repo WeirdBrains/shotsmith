@@ -409,6 +409,11 @@ pub fn remove_locale(project: &mut Project, code: &str) -> bool {
             }
         }
         s.by_locale.remove(code);
+        for b in &mut s.badges {
+            if let Localized::ByLocale(m) = &mut b.text {
+                m.remove(code);
+            }
+        }
     }
     true
 }

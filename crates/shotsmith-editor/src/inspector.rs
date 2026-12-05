@@ -8,7 +8,7 @@ use shotsmith_core::project::{
     Arrangement, Background, Bleed, Cutout, FrameKind, FrameScreen, ImageFit, LayoutKind, Localized, Project, ScreenshotRef, Scrim, ScrimKind,
     Shadow, Stop, TextAlign, TextPosition, TextStyle,
 };
-use shotsmith_core::project::{MAX_GROUP, MAX_PANORAMA};
+use shotsmith_core::project::{Badge, BadgeKind, MAX_BADGES, MAX_GROUP, MAX_PANORAMA, Pointer};
 use shotsmith_core::sizes;
 
 use crate::app::Editor;
@@ -679,6 +679,45 @@ fn screen(ui: &mut Ui, p: &mut Project, i: usize, locale: &str, asks: &mut Vec<A
         asks.push(Ask::GroupShot(None));
     }
     note(ui, "Up to two more screenshots shown with the main one; arrange them under Screenshot");
+    badges(ui, &mut s.badges, locale, &default_locale, &locales);
+}
+
+fn badges(ui: &mut Ui, list: &mut Vec<Badge>, locale: &str, default_locale: &str, locales: &[String]) {
+    ui.label(egui::RichText::new("Badges").strong());
+    let mut remove = None;
+    for (k, b) in list.iter_mut().enumerate() {
+        ui.push_id(("badge", k), |ui| {
+            egui::CollapsingHeader::new(format!("Badge {}", k + 1)).default_open(true).show(ui, |ui| {
+                form(ui, "badge", |ui| {
+                    localized_row(ui, &format!("Badge text ({locale})"), &mut b.text, locale, default_locale, locales);
+                    choice(ui, "Shape", &mut b.kind, &[(BadgeKind::Pill, "Pill"), (BadgeKind::Label, "Label")]);
+                    num(ui, "Badge X", &mut b.x, -0.5..=1.5, 0.002);
+                    num(ui, "Badge Y", &mut b.y, -0.5..=1.5, 0.002);
+                    num(ui, "Badge size", &mut b.size, 1.0..=1000.0, 0.5);
+                    color(ui, "Badge color", &mut b.color);
+                    color(ui, "Badge text color", &mut b.text_color);
+                    let mut points = b.pointer.is_some();
+                    if check(ui, "Points at the screenshot", &mut points) {
+                        b.pointer = points.then_some(Pointer { x: 0.5, y: 0.5 });
+                    }
+                    if let Some(pt) = b.pointer.as_mut() {
+                        num(ui, "Points at X", &mut pt.x, -1.0..=2.0, 0.002);
+                        num(ui, "Points at Y", &mut pt.y, -1.0..=2.0, 0.002);
+                    }
+                });
+                if ui.small_button(format!("Remove badge {}", k + 1)).clicked() {
+                    remove = Some(k);
+                }
+            });
+        });
+    }
+    if let Some(k) = remove {
+        list.remove(k);
+    }
+    if list.len() < MAX_BADGES && ui.small_button("Add badge").clicked() {
+        list.push(Badge::new("New", 0.5, 0.06));
+    }
+    note(ui, "Badge X and Y are fractions of the canvas; a callout points at a spot in the screenshot (fractions of its width and height)");
 }
 
 fn layout(ui: &mut Ui, p: &mut Project) {

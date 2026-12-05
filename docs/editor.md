@@ -91,7 +91,8 @@ Text styles (font, weight, size, color, alignment, line height) and the layout a
   in a locale other than the default its own screenshot for that locale (**Use a LOCALE screenshot…**),
   the sizes the screen renders at, and its screenshots: one for all sizes, or one per size class
   (`phone`, `tablet`, `wide`), each replaceable; and its **group**: up to two more screenshots shown
-  with it (add, replace, remove). With a group, the Screenshot section has an **Arrangement** choice:
+  with it (add, replace, remove); and its **badges** (add up to four, remove; text in the current
+  locale, pill or label, position, size and colors, and **Points at the screenshot** for a callout). With a group, the Screenshot section has an **Arrangement** choice:
   overlap, fan or row. Clicking any screenshot in the group selects the screenshot and moves the
   whole group. **Panorama** makes this screen and the next ones share one wide background (see the
   [project format](project-format.md)); the members say which panorama they belong to, and their

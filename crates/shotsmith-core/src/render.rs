@@ -3,13 +3,16 @@
 use std::sync::Arc;
 
 use image::{RgbImage, RgbaImage};
-use tiny_skia::{FillRule, FilterQuality, GradientStop, LinearGradient, Paint, Pattern, Pixmap, PixmapPaint, Point, SpreadMode, Transform};
+use tiny_skia::{
+    FillRule, FilterQuality, GradientStop, LineCap, LinearGradient, Paint, PathBuilder, Pattern, Pixmap, PixmapPaint, Point, SpreadMode, Stroke,
+    Transform,
+};
 
 use crate::assets::Assets;
 use crate::color::Color;
 use crate::error::{Error, Result};
 use crate::frame;
-use crate::layout::{self, Context, Outline, Scene, SceneBackground, ScrimPlacement, ShotPlacement};
+use crate::layout::{self, BadgePlacement, Context, Outline, Scene, SceneBackground, ScrimPlacement, ShotPlacement};
 use crate::project::{FrameKind, ImageFit, Project, Screen};
 use crate::raster::{self, Rect, Span};
 use crate::sizes::SizeSpec;
@@ -137,6 +140,10 @@ impl<'a> Renderer<'a> {
         for t in scene.texts.iter_mut().chain(scene.neighbor_texts.iter_mut()) {
             self.text.draw(&mut t.layout, t.rect.x.round() as i32, t.rect.y.round() as i32, &mut pm);
         }
+        for b in scene.badges.iter_mut() {
+            draw_badge(&mut pm, b);
+            self.text.draw(&mut b.layout, b.text_at.0.round() as i32, b.text_at.1.round() as i32, &mut pm);
+        }
         Ok(flatten(&pm))
     }
 }
@@ -159,6 +166,32 @@ fn draw_scrim(pm: &mut Pixmap, sc: &ScrimPlacement) {
         }
     }
     if let Some(path) = raster::rounded_rect_path(sc.rect, sc.radius) {
+        pm.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+    }
+}
+
+/// Draws a badge's pointer and box (its text is drawn by the caller).
+fn draw_badge(pm: &mut Pixmap, b: &BadgePlacement) {
+    let c = b.color;
+    let mut paint = Paint { anti_alias: true, ..Paint::default() };
+    paint.set_color_rgba8(c.r, c.g, c.b, c.a);
+    if let Some((from, to, width, dot)) = b.pointer {
+        let mut pb = PathBuilder::new();
+        pb.move_to(from.0, from.1);
+        pb.line_to(to.0, to.1);
+        if let Some(line) = pb.finish() {
+            let stroke = Stroke { width, line_cap: LineCap::Round, ..Stroke::default() };
+            pm.stroke_path(&line, &paint, &stroke, Transform::identity(), None);
+        }
+        if let Some(circle) = PathBuilder::from_circle(to.0, to.1, dot) {
+            pm.fill_path(&circle, &paint, FillRule::Winding, Transform::identity(), None);
+            let mut ring = Paint { anti_alias: true, ..Paint::default() };
+            ring.set_color_rgba8(255, 255, 255, 230);
+            let stroke = Stroke { width: (dot * 0.35).max(1.0), ..Stroke::default() };
+            pm.stroke_path(&circle, &ring, &stroke, Transform::identity(), None);
+        }
+    }
+    if let Some(path) = raster::rounded_rect_path(b.rect, b.radius) {
         pm.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
     }
 }

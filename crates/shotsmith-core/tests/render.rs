@@ -7,8 +7,8 @@ use image::{GenericImageView, RgbImage, Rgba, RgbaImage};
 use shotsmith_core::color::Color;
 use shotsmith_core::export::{self, ExportOptions};
 use shotsmith_core::project::{
-    Background, Bleed, Frame, FrameKind, LocaleOverride, Localized, Project, Screen, ScreenshotRef, Scrim, ScrimKind, Severity, Shadow, ShotOverride,
-    Stop,
+    Background, Badge, BadgeKind, Bleed, Frame, FrameKind, LocaleOverride, Localized, Pointer, Project, Screen, ScreenshotRef, Scrim, ScrimKind,
+    Severity, Shadow, ShotOverride, Stop,
 };
 use shotsmith_core::sizes;
 use shotsmith_core::{Assets, Renderer, encode_png};
@@ -40,6 +40,7 @@ fn fixture() -> (tempfile::TempDir, Project) {
         sizes: Some(vec!["app-store".into(), "play-store".into()]),
         panorama: 1,
         by_locale: Default::default(),
+        badges: Vec::new(),
     });
     (dir, p)
 }
@@ -690,4 +691,38 @@ fn text_with_characters_no_font_has_is_noted_with_its_script() {
     let s = scene_in(dir.path(), &p, "ios-iphone-6.9", "en");
     assert_eq!(s.notes.len(), 1, "{:?}", s.notes);
     assert!(s.notes[0].starts_with("headline: no glyph in the loaded fonts for ") && s.notes[0].contains("(Arabic)"), "{:?}", s.notes);
+}
+
+#[test]
+fn badges_and_callouts_are_drawn_on_top_and_point_into_the_screenshot() {
+    let (dir, mut p) = fixture();
+    let mut b = Badge::new("New", 0.5, 0.1);
+    b.color = Color::rgb(0, 255, 0);
+    p.screens[0].badges.push(b);
+    let img = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    // The badge is centered at (660, 287) and drawn green with dark text.
+    assert_eq!(px(&img, 660 - 60, 287), [0, 255, 0]);
+    assert!((0..1320).filter(|&x| px(&img, x, 287) == [0, 255, 0]).count() > 40);
+    assert!((0..1320).filter(|&x| px(&img, x, 287)[0] < 40 && px(&img, x, 287)[2] < 40 && px(&img, x, 287)[1] < 40).count() > 5, "dark text");
+    assert_eq!(px(&img, 5, 5), [0, 0, 255]);
+    // A callout over the screenshot: a label in the middle pointing at the screenshot's top left area.
+    let mut c = Badge::new("Look", 0.8, 0.9);
+    c.kind = BadgeKind::Label;
+    c.color = Color::rgb(0, 255, 0);
+    c.pointer = Some(Pointer { x: 0.25, y: 0.25 });
+    p.screens[0].badges = vec![c];
+    let s = scene_in(dir.path(), &p, "ios-iphone-6.9", "en");
+    let shot = s.shot.as_ref().unwrap().screen;
+    let (_, to, _, _) = s.badges[0].pointer.unwrap();
+    assert!((to.0 - (shot.x + shot.w * 0.25)).abs() < 1.0 && (to.1 - (shot.y + shot.h * 0.25)).abs() < 1.0);
+    let img = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    assert_eq!(px(&img, to.0 as u32, to.1 as u32), [0, 255, 0], "the dot on the screenshot");
+    // A badge without text in this locale is left out; low contrast colors are a warning.
+    p.screens[0].badges[0].text = Localized::ByLocale([("de".to_string(), "Schau".to_string())].into());
+    assert_eq!(scene_in(dir.path(), &p, "ios-iphone-6.9", "fr").badges.len(), 0, "no text in fr or the default locale");
+    assert_eq!(scene_in(dir.path(), &p, "ios-iphone-6.9", "de").badges.len(), 1);
+    p.screens[0].badges[0].text = Localized::All("Hi".into());
+    p.screens[0].badges[0].text_color = Color::rgb(0, 250, 0);
+    let issues: Vec<String> = p.validate(None).iter().map(|i| i.to_string()).collect();
+    assert!(issues.iter().any(|i| i.contains("badge 1: text color") && i.contains("below 3:1")), "{issues:?}");
 }

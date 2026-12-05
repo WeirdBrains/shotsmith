@@ -1,6 +1,6 @@
 //! Text import and export for translators: every localized string in a project as CSV or JSON, and back.
 //!
-//! Keys are `SCREEN.FIELD` (`today.headline`, `today.subtitle`). CSV has one row per key
+//! Keys are `SCREEN.FIELD` (`today.headline`, `today.subtitle`, `today.badge-1`). CSV has one row per key
 //! and one column per locale; JSON is either nested (every locale) or flat (one locale, key to text),
 //! the shape most translation tools read.
 
@@ -43,6 +43,9 @@ pub fn entries(p: &Project) -> Vec<(String, &Localized)> {
     for s in &p.screens {
         v.push((format!("{}.headline", s.id), &s.headline));
         v.push((format!("{}.subtitle", s.id), &s.subtitle));
+        for (k, b) in s.badges.iter().enumerate() {
+            v.push((format!("{}.badge-{}", s.id, k + 1), &b.text));
+        }
     }
     v
 }
@@ -54,7 +57,10 @@ pub fn entry_mut<'a>(p: &'a mut Project, key: &str) -> Option<&'a mut Localized>
     match field {
         "headline" => Some(&mut s.headline),
         "subtitle" => Some(&mut s.subtitle),
-        _ => None,
+        f => {
+            let n: usize = f.strip_prefix("badge-")?.parse().ok()?;
+            s.badges.get_mut(n.checked_sub(1)?).map(|b| &mut b.text)
+        }
     }
 }
 
@@ -314,6 +320,19 @@ mod tests {
         let only_missing = export(&p, Format::Csv, &ExportFilter { locale: Some("fr".into()), missing: true }).unwrap();
         assert!(only_missing.starts_with("key,en,fr\n") && !only_missing.contains("today.headline,"), "{only_missing}");
         assert!(import(&mut p, "{\"today.headline\": {\"x y\": \"a\"}}", Format::Json, None).is_err());
+    }
+
+    #[test]
+    fn badge_text_is_exported_and_imported() {
+        let mut p = example_project("T");
+        p.screens[1].badges.push(crate::project::Badge::new("New", 0.5, 0.1));
+        let csv = export(&p, Format::Csv, &ExportFilter::default()).unwrap();
+        assert!(csv.contains("activity.badge-1,New,New\n"), "{csv}");
+        let r = import(&mut p, "key,de\nactivity.badge-1,Neu\nactivity.badge-2,x\n", Format::Csv, None).unwrap();
+        assert_eq!(r.changed, 1);
+        assert_eq!(r.unknown_keys, vec!["activity.badge-2".to_string()]);
+        assert_eq!(p.screens[1].badges[0].text.get("de", "en"), Some("Neu"));
+        assert_eq!(p.screens[1].badges[0].text.get("en", "en"), Some("New"));
     }
 
     #[test]

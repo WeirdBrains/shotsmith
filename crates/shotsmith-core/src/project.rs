@@ -819,6 +819,102 @@ pub struct Screen {
     /// background, and screenshot and text adjustments.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub by_locale: BTreeMap<String, LocaleOverride>,
+    /// Badges and callouts drawn over everything else.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub badges: Vec<Badge>,
+}
+
+/// The most badges one screen can have.
+pub const MAX_BADGES: usize = 4;
+
+/// A small label over the image ("New", "4.9 ★"), optionally pointing at a spot in the screenshot (a
+/// callout).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Badge {
+    /// The text, per locale like a headline. Rich text markup works.
+    pub text: Localized,
+    /// The shape.
+    #[serde(default)]
+    pub kind: BadgeKind,
+    /// Center of the badge as a fraction of the canvas width.
+    pub x: f32,
+    /// Center of the badge as a fraction of the canvas height.
+    pub y: f32,
+    /// Font size in design units.
+    #[serde(default = "default_badge_size")]
+    pub size: f32,
+    /// Font weight.
+    #[serde(default = "default_badge_weight")]
+    pub weight: u16,
+    /// Font family. Default: the headline's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family: Option<String>,
+    /// Fill color.
+    #[serde(default = "default_badge_color")]
+    pub color: Color,
+    /// Text color.
+    #[serde(default = "default_badge_text_color")]
+    pub text_color: Color,
+    /// Callouts: the spot the badge points at, as fractions of the main screenshot's width and height
+    /// (it follows the screenshot as it moves, scales and tilts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pointer: Option<Pointer>,
+}
+
+/// A spot in the screenshot, as fractions of its width and height.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pointer {
+    /// From the left edge, 0 to 1.
+    pub x: f32,
+    /// From the top edge, 0 to 1.
+    pub y: f32,
+}
+
+/// A badge's shape.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BadgeKind {
+    /// Fully rounded ends.
+    #[default]
+    Pill,
+    /// A rectangle with small rounded corners.
+    Label,
+}
+
+fn default_badge_size() -> f32 {
+    34.0
+}
+
+fn default_badge_weight() -> u16 {
+    700
+}
+
+fn default_badge_color() -> Color {
+    Color::rgb(0xff, 0xd6, 0x0a)
+}
+
+fn default_badge_text_color() -> Color {
+    Color::rgb(0x11, 0x14, 0x18)
+}
+
+impl Badge {
+    /// A pill badge with the default colors at (`x`, `y`).
+    pub fn new(text: &str, x: f32, y: f32) -> Badge {
+        Badge {
+            text: Localized::All(text.to_string()),
+            kind: BadgeKind::Pill,
+            x,
+            y,
+            size: default_badge_size(),
+            weight: default_badge_weight(),
+            family: None,
+            color: default_badge_color(),
+            text_color: default_badge_text_color(),
+            pointer: None,
+        }
+    }
 }
 
 /// A screen's changes for one locale. Absent fields keep the screen's own value; `shot` and `text`
@@ -901,6 +997,7 @@ impl Screen {
             sizes: None,
             panorama: 1,
             by_locale: BTreeMap::new(),
+            badges: Vec::new(),
         }
     }
 
@@ -1232,6 +1329,35 @@ impl Project {
                     }
                 }
             }
+            if s.badges.len() > MAX_BADGES {
+                err(&mut out, format!("{at}: {} badges; at most {MAX_BADGES}", s.badges.len()));
+            }
+            for (k, b) in s.badges.iter().enumerate() {
+                let at = format!("{at} badge {}", k + 1);
+                if b.text.is_empty() {
+                    warn(&mut out, format!("{at}: no text"));
+                }
+                if !(-0.5..=1.5).contains(&b.x) || !(-0.5..=1.5).contains(&b.y) {
+                    err(&mut out, format!("{at}: x and y must be between -0.5 and 1.5 (fractions of the canvas)"));
+                }
+                if !(1.0..=1000.0).contains(&b.size) || !(100..=900).contains(&b.weight) {
+                    err(&mut out, format!("{at}: size must be between 1 and 1000 and weight between 100 and 900"));
+                }
+                if let Some(pt) = b.pointer
+                    && (!(-1.0..=2.0).contains(&pt.x) || !(-1.0..=2.0).contains(&pt.y))
+                {
+                    err(&mut out, format!("{at}: pointer x and y must be between -1 and 2 (fractions of the screenshot)"));
+                }
+                let contrast = b.text_color.over(b.color.over(Color::WHITE)).contrast(b.color.over(Color::WHITE));
+                if contrast < 3.0 {
+                    warn(&mut out, format!("{at}: text color {} on {} has a contrast of {contrast:.1}:1, below 3:1", b.text_color, b.color));
+                }
+                for locale in self.export_locales() {
+                    if !b.text.is_empty() && !b.text.has(&locale) {
+                        warn(&mut out, format!("{at}: text has no {locale:?} text (falls back to {:?})", self.default_locale));
+                    }
+                }
+            }
             for locale in self.export_locales() {
                 if !s.headline.is_empty() && !s.headline.has(&locale) {
                     warn(&mut out, format!("{at}: headline has no {locale:?} text (falls back to {:?})", self.default_locale));
@@ -1469,6 +1595,7 @@ mod tests {
             sizes: None,
             panorama: 1,
             by_locale: BTreeMap::new(),
+            badges: Vec::new(),
         });
         p
     }

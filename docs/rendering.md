@@ -63,6 +63,7 @@ what makes the effect work; keep the screens in that order when exporting.
 5. The frame's parts over the screen (camera cutout), or a frame image.
 6. The text scrim, if any.
 7. Headline, then subtitle. Auto-colored text picks its color from the pixels drawn so far.
+8. Badges: a callout's line and dot, the badge, its text.
 
 Gradients are evaluated per pixel with an 8x8 ordered dither, so dark or subtle gradients do not show
 banding. The shadow is a Gaussian approximated by three box blurs in integer arithmetic.

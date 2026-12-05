@@ -147,6 +147,24 @@ and [fitting text](rendering.md#fitting-text).
   renders at. Without it a screen renders at every size except the opt-in ones. The Play feature graphic
   (`play-feature`) is opt-in: it renders only for screens that name it, because a listing has one feature
   graphic, not one per screen.
+- `badges`: up to four badges or callouts drawn over everything else:
+
+  ```json
+  "badges": [
+    { "text": { "en": "New", "de": "Neu" }, "x": 0.82, "y": 0.06 },
+    { "text": "Tap to log", "kind": "label", "x": 0.3, "y": 0.62, "pointer": { "x": 0.7, "y": 0.4 },
+      "color": "#ffffff", "text_color": "#101828" }
+  ]
+  ```
+
+  `text` is localized like a headline (and takes the same markup). `x` and `y` place the badge's
+  center as fractions of the canvas width and height, so it lands in the same spot at every size.
+  `kind` is `pill` (default, fully round ends) or `label` (small corners). `size` (font size in design
+  units, default 34), `weight` (700), `family` (default the headline's), `color` (fill, default
+  `#ffd60a`) and `text_color` (`#111418`) style it. `pointer` makes it a callout: a line from the badge
+  to a dot on the main screenshot, at fractions of the screenshot's width and height, so it follows the
+  screenshot when it moves, scales or tilts. Validation warns when the text color has less than 3:1
+  contrast with the fill. A badge with no text in a locale (or its fallback) is left out there.
 - `by_locale`: what changes in one locale, by locale code. Each entry may set `screenshot` and `group`
   (the app's UI in that language; same forms as above, replacing the screen's), `background`
   (replacing it), and `shot` and `text` (applied field by field on top of the screen's own `shot` and

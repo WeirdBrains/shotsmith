@@ -10,8 +10,8 @@ use crate::color::Color;
 use crate::error::{Error, Result};
 use crate::frame::{self, FramePlacement};
 use crate::project::{
-    Arrangement, Background, Bleed, FrameKind, ImageFit, LayoutKind, MIN_FIT_SCALE, Project, Screen, Scrim, ScrimKind, ShotStyle, Stop, TextAlign,
-    TextPosition, TextStyle,
+    Arrangement, Background, BadgeKind, Bleed, FrameKind, ImageFit, LayoutKind, MIN_FIT_SCALE, Project, Screen, Scrim, ScrimKind, ShotStyle, Stop,
+    TextAlign, TextPosition, TextStyle,
 };
 use crate::raster::{Rect, Span};
 use crate::sizes::SizeSpec;
@@ -115,6 +115,25 @@ pub struct TextPlacement {
     pub layout: TextLayout,
 }
 
+/// A badge, in pixels.
+pub struct BadgePlacement {
+    /// The badge's box.
+    pub rect: Rect,
+    /// Corner radius.
+    pub radius: f32,
+    /// Fill color.
+    pub color: Color,
+    /// Where the text is drawn (its top left).
+    pub text_at: (f32, f32),
+    /// The shaped text.
+    pub layout: TextLayout,
+    /// Callouts: the line from the badge to the spot it points at, its width and the dot radius.
+    pub pointer: Option<Pointer>,
+}
+
+/// A callout's line: from the badge center to the spot, the line width and the dot radius, in pixels.
+pub type Pointer = ((f32, f32), (f32, f32), f32, f32);
+
 /// A scrim behind the text, in pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScrimPlacement {
@@ -153,6 +172,8 @@ pub struct Scene {
     pub neighbor_texts: Vec<TextPlacement>,
     /// The scrim behind this screen's text.
     pub scrim: Option<ScrimPlacement>,
+    /// Badges and callouts, drawn last.
+    pub badges: Vec<BadgePlacement>,
     /// Problems found while laying out and drawing (low contrast, text that does not fit), worded
     /// without the size so they can be grouped across sizes.
     pub notes: Vec<String>,
@@ -428,6 +449,40 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
         placed.push(finish(p, &style, rect, style.rotation + b.rotation, u, style.scale * b.h / boxes[0].h));
     }
     let shot = placed.remove(0);
+    let mut badges = Vec::new();
+    for b in &screen.badges {
+        let Some(s) = b.text.get(locale, &project.default_locale).filter(|s| !s.trim().is_empty()) else { continue };
+        let size = b.size * u;
+        let spec = TextSpec {
+            text: s.to_string(),
+            family: b.family.clone().or_else(|| t.headline.family.clone()),
+            weight: b.weight,
+            size,
+            line_height: size * 1.2,
+            align: TextAlign::Center,
+            color: b.text_color,
+            accent: None,
+            auto_color: false,
+        };
+        let max_w = wf * 0.9;
+        let layout = text.layout(&spec, max_w)?;
+        let (pad_x, pad_y) = (size * 0.6, size * 0.32);
+        let (w, h) = (layout.ink_width + 2.0 * pad_x, layout.height + 2.0 * pad_y);
+        let (cx, cy) = (b.x * wf, b.y * hf);
+        let rect = Rect { x: cx - w / 2.0, y: cy - h / 2.0, w, h };
+        let radius = match b.kind {
+            BadgeKind::Pill => h / 2.0,
+            BadgeKind::Label => size * 0.3,
+        };
+        let pointer = b.pointer.map(|pt| {
+            let sr = shot.screen;
+            let (px, py) = (sr.x + pt.x * sr.w, sr.y + pt.y * sr.h);
+            let (sx, sy) = shot.rect.center();
+            let (rx, ry) = rotate((px - sx, py - sy), shot.rotation);
+            ((cx, cy), (sx + rx, sy + ry), (size * 0.09).max(1.0), size * 0.26)
+        });
+        badges.push(BadgePlacement { rect, radius, color: b.color, text_at: (cx - max_w / 2.0, rect.y + pad_y), layout, pointer });
+    }
     Ok(Scene {
         width,
         height,
@@ -440,6 +495,7 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
         neighbors: Vec::new(),
         neighbor_texts: Vec::new(),
         scrim,
+        badges,
         notes,
     })
 }
