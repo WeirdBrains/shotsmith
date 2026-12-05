@@ -1,0 +1,47 @@
+# Format, lint, build and test.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo build --workspace --locked
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - name: The man pages are current
+        run: |
+          cargo run --locked -q -p shotsmith-cli -- man --out "$RUNNER_TEMP/man"
+          diff -r man "$RUNNER_TEMP/man"
+      - name: The example renders
+        run: cargo run --locked -q --release -p shotsmith-cli -- render examples/trailmix --out "$RUNNER_TEMP/out" --quiet
+
+  # Other platforms: build and run the tests. These also show whether rendering is byte-identical across
+  # operating systems and CPU architectures (PLAN.md, risks), so a failure here is information, not a blocker.
+  platforms:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --workspace --locked
+      - run: cargo test --workspace --locked

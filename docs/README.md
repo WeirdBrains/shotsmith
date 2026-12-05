@@ -12,4 +12,8 @@ Guides, one per feature. Start with the [project format](project-format.md) and 
 | [Localization](localization.md) | Locale text, fallback and how locales appear in the output |
 | [Export](export.md) | Output folders and file names, opacity, parallel jobs |
 
+The [example project](../examples/README.md) is what `shotsmith new` creates.
+
+![The same four screens in German](images/iphone-set-de.png)
+
 The roadmap and design are in [PLAN.md](../PLAN.md). Man pages are in [man/](../man/).

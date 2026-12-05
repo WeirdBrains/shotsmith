@@ -7,6 +7,14 @@ command-line tool from [Weird Brains](https://weirdbrains.com).
 Status: the render core and the `shotsmith` command line work (milestone 1). The desktop editor is
 next. See [PLAN.md](PLAN.md) for the roadmap and design.
 
+## What it makes
+
+One project, every store size, every language. These are rendered from [examples/trailmix](examples/trailmix) by `shotsmith render`:
+
+![Four iPhone 6.9-inch screenshots rendered from the example project](docs/images/iphone-set.png)
+
+![The Google Play feature graphic rendered from the example project](docs/images/play-feature.png)
+
 ## Quick start
 
 ```sh

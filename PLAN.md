@@ -193,9 +193,9 @@ compares bytes. Output may differ between Shotsmith versions; the CHANGELOG says
 
 ```
 shotsmith render PROJECT [--out DIR] [--size ID]... [--locale L]... [--screen ID]...
-                         [--landscape] [--jobs N] [--dry-run]
+                         [--landscape] [--jobs N] [--dry-run] [--quiet]
 shotsmith new DIR [--name NAME] [--empty]
-shotsmith validate PROJECT
+shotsmith validate PROJECT [--strict]
 shotsmith sizes [--store app-store|play-store] [--json]
 ```
 
@@ -242,7 +242,7 @@ by a hash of the screen's inputs.
 Each milestone ends with docs, CHANGELOG and HANDOFF updated in the same commits as the code, tests
 passing, and the work pushed to main.
 
-### M1: render core and CLI
+### M1: render core and CLI (done 2026-12-05)
 
 - Repo, workspace, CI, docs skeleton, bundled font.
 - Project model (schema 1), loading, validation, size catalog with sources.
