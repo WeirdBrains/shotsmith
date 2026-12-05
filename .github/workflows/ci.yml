@@ -26,6 +26,7 @@ jobs:
       - name: The man pages are current
         run: |
           cargo run --locked -q -p shotsmith-cli -- man --out "$RUNNER_TEMP/man"
+          cargo run --locked -q -p shotsmith-editor -- --man-out "$RUNNER_TEMP/man"
           diff -r man "$RUNNER_TEMP/man"
       - name: The example renders
         run: cargo run --locked -q --release -p shotsmith-cli -- render examples/trailmix --out "$RUNNER_TEMP/out" --quiet

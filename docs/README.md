@@ -6,6 +6,7 @@ Guides, one per feature. Start with the [project format](project-format.md) and 
 | Guide | What it covers |
 |---|---|
 | [Project format](project-format.md) | `shotsmith.json`: schema, template, screens, assets, units and colors |
+| [Editor](editor.md) | The desktop editor: canvas, inspector, screens, undo, saving and export |
 | [Command line](cli.md) | `render`, `new`, `validate`, `sizes`; exit codes and environment variables |
 | [Store sizes](store-sizes.md) | The size catalog, the store rules, and where each size was checked |
 | [Rendering](rendering.md) | Layout, backgrounds, screenshot styling, text, fonts and determinism |

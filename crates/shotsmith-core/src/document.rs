@@ -169,6 +169,11 @@ impl Document {
         (p != self.saved).then_some(p)
     }
 
+    /// Throws away unsaved changes.
+    pub fn revert(&mut self) {
+        self.project = self.saved.clone();
+    }
+
     /// Replaces the project with recovered work. The document stays dirty until saved.
     pub fn recover(&mut self, project: Project) {
         self.project = project;
@@ -193,6 +198,9 @@ mod tests {
         assert_eq!(d.dir(), std::path::absolute(dir.path()).unwrap());
         d.project.name = "Renamed".into();
         assert!(d.is_dirty());
+        d.revert();
+        assert_eq!(d.project.name, "Demo");
+        d.project.name = "Renamed".into();
         d.save().unwrap();
         assert!(!d.is_dirty());
         let again = Document::open(dir.path()).unwrap();

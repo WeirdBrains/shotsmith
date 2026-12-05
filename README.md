@@ -4,8 +4,9 @@ Turn raw app screenshots into finished App Store and Google Play listing images:
 rounded corners, shadows, headlines, and every store size in one go. A native Rust app and
 command-line tool from [Weird Brains](https://weirdbrains.com).
 
-Status: the render core and the `shotsmith` command line work (milestone 1). The desktop editor is
-next. See [PLAN.md](PLAN.md) for the roadmap and design.
+Status: the render core, the `shotsmith` command line (milestone 1) and the `shotsmith-editor` desktop
+editor (milestone 2) work. Device frames and multi-screenshot layouts are next. See [PLAN.md](PLAN.md)
+for the roadmap and design.
 
 ## What it makes
 
@@ -14,6 +15,21 @@ One project, every store size, every language. These are rendered from [examples
 ![Four iPhone 6.9-inch screenshots rendered from the example project](docs/images/iphone-set.png)
 
 ![The Google Play feature graphic rendered from the example project](docs/images/play-feature.png)
+
+## The editor
+
+`shotsmith-editor` shows each screen exactly as it will be exported (the preview is drawn by the same
+renderer) and lets you drag, resize and tilt the screenshot and text, edit every property, add screens
+by dropping screenshots on the window, reorder them, undo anything and export.
+
+```sh
+cargo install --path crates/shotsmith-editor
+shotsmith-editor my-listing
+```
+
+![The Shotsmith editor](docs/images/editor.png)
+
+See the [editor guide](docs/editor.md).
 
 ## Quick start
 
@@ -33,7 +49,7 @@ shotsmith render my-listing/shotsmith.json --out out
 ## Documentation
 
 The guides are in [docs/](docs/README.md): the [project format](docs/project-format.md), the
-[command line](docs/cli.md), [store sizes](docs/store-sizes.md), [rendering](docs/rendering.md),
+[editor](docs/editor.md), the [command line](docs/cli.md), [store sizes](docs/store-sizes.md), [rendering](docs/rendering.md),
 [localization](docs/localization.md) and [export](docs/export.md). Man pages are in [man/](man/).
 
 ## Fonts

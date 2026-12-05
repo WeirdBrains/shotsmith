@@ -21,4 +21,4 @@ conflict. Read it first. This file only adds Shotsmith-specific rules.
 - Public repo: no host names, IPs, home paths or secrets anywhere; refer to the owner as m3talsmith;
   link prose mentions of Weird Brains to <https://weirdbrains.com>.
 - Build scratch for cargo goes to `CARGO_TARGET_DIR` outside the repo checkout; never let `target/` land
-  in the checkout. The man page in `man/` is generated (`shotsmith man --out man`); don't hand-edit it.
+  in the checkout. The man pages in `man/` are generated (`shotsmith man --out man` and `shotsmith-editor --man-out man`); don't hand-edit them.

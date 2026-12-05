@@ -1,0 +1,446 @@
+//! The property inspector: every field of the project model, bound directly to it. Style edits go
+//! through `shotsmith_core::edit` so they land in the template or the current screen per the scope.
+
+use egui::Ui;
+use shotsmith_core::Color;
+use shotsmith_core::edit::{self, Element, Scope};
+use shotsmith_core::project::{Background, Bleed, ImageFit, LayoutKind, Localized, Project, ScreenshotRef, Stop, TextAlign, TextPosition, TextStyle};
+use shotsmith_core::sizes;
+
+use crate::app::Editor;
+use crate::widgets::{check, choice, color, form, note, num, text, text_multi};
+
+/// Something the inspector needs a file dialog for, handled after drawing.
+enum Ask {
+    Screenshot(Option<String>),
+    BackgroundImage,
+    Font,
+}
+
+/// Draws the inspector.
+pub fn inspector(ed: &mut Editor, ui: &mut Ui) {
+    let mut asks = Vec::new();
+    let families = ed.families.clone();
+    let (i, scope, selection) = (ed.screen, ed.scope, ed.selection);
+    let locale = ed.locale.clone();
+    let new_locale = &mut ed.new_locale;
+    let Some(doc) = ed.doc.as_mut() else { return };
+    let p = &mut doc.project;
+    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        if i < p.screens.len() {
+            let scope_note = match scope {
+                Scope::AllScreens => "Style edits apply to all screens",
+                Scope::ThisScreen => "Style edits apply to this screen only",
+            };
+            ui.label(egui::RichText::new(scope_note).weak().small());
+            egui::CollapsingHeader::new(selection.name()).id_salt("element").default_open(true).show(ui, |ui| match selection {
+                Element::Background => background(ui, p, i, scope, &mut asks),
+                Element::Shot => shot(ui, p, i, scope),
+                Element::Headline | Element::Subtitle => text_element(ui, p, i, scope, selection, &families),
+            });
+            egui::CollapsingHeader::new("Screen").default_open(true).show(ui, |ui| screen(ui, p, i, &locale, &mut asks));
+            egui::CollapsingHeader::new("Layout").default_open(false).show(ui, |ui| layout(ui, p));
+        }
+        egui::CollapsingHeader::new("Project").default_open(p.screens.is_empty()).show(ui, |ui| project(ui, p, new_locale, &mut asks));
+    });
+    for a in asks {
+        answer(ed, a);
+    }
+}
+
+fn answer(ed: &mut Editor, a: Ask) {
+    let start = ed.doc.as_ref().map(|d| d.dir().to_path_buf());
+    match a {
+        Ask::Screenshot(key) => {
+            let files = ed.dialogs.pick_images("Choose screenshot", start.as_deref(), false);
+            if let Some(rel) = files.first().and_then(|f| ed.import_image(f)) {
+                let i = ed.screen;
+                if let Some(s) = ed.doc.as_mut().and_then(|d| d.project.screens.get_mut(i)) {
+                    edit::set_screenshot(s, key.as_deref(), &rel);
+                }
+            }
+        }
+        Ask::BackgroundImage => {
+            let files = ed.dialogs.pick_images("Choose background image", start.as_deref(), false);
+            if let Some(rel) = files.first().and_then(|f| ed.import_image(f)) {
+                let (i, scope) = (ed.screen, ed.scope);
+                if let Some(d) = ed.doc.as_mut() {
+                    let p = &mut d.project;
+                    let current = p.screens.get(i).and_then(|s| s.background.clone()).unwrap_or_else(|| p.template.background.clone());
+                    let bg = match current {
+                        Background::Image { fit, dim, color, .. } => Background::Image { path: rel, fit, dim, color },
+                        _ => Background::Image { path: rel, fit: ImageFit::Cover, dim: 0.0, color: Color::BLACK },
+                    };
+                    edit::set_background(p, i, scope, bg);
+                }
+            }
+        }
+        Ask::Font => {
+            let Some(f) = ed.dialogs.pick_font(start.as_deref()) else { return };
+            let Some(doc) = ed.doc.as_mut() else { return };
+            match doc.import(&f, "assets/fonts") {
+                Ok(rel) => {
+                    if !doc.project.fonts.contains(&rel) {
+                        doc.project.fonts.push(rel);
+                    }
+                }
+                Err(e) => ed.complain(e.to_string()),
+            }
+        }
+    }
+}
+
+fn first_color(bg: &Background) -> Color {
+    match bg {
+        Background::Solid { color } => *color,
+        Background::Linear { stops, .. } => stops.first().map_or(Color::BLACK, |s| s.color),
+        Background::Image { color, .. } => *color,
+    }
+}
+
+fn darker(c: Color) -> Color {
+    Color::rgb(c.r / 2, c.g / 2, c.b / 2)
+}
+
+fn background(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope, asks: &mut Vec<Ask>) {
+    let overridden = p.screens[i].background.is_some();
+    let mut bg = p.screens[i].background.clone().unwrap_or_else(|| p.template.background.clone());
+    let before = bg.clone();
+    form(ui, "background", |ui| {
+        let mut kind = match bg {
+            Background::Solid { .. } => 0,
+            Background::Linear { .. } => 1,
+            Background::Image { .. } => 2,
+        };
+        if choice(ui, "Type", &mut kind, &[(0, "Solid color"), (1, "Linear gradient"), (2, "Image")]) {
+            let c = first_color(&before);
+            match kind {
+                0 => bg = Background::Solid { color: Color::rgb(c.r, c.g, c.b) },
+                1 => bg = Background::Linear { angle: 160.0, stops: vec![Stop { at: 0.0, color: c }, Stop { at: 1.0, color: darker(c) }] },
+                _ => asks.push(Ask::BackgroundImage),
+            }
+        }
+        match &mut bg {
+            Background::Solid { color: c } => {
+                color(ui, "Color", c);
+            }
+            Background::Linear { angle, stops } => {
+                num(ui, "Angle", angle, -360.0..=360.0, 1.0);
+                note(ui, "0 runs bottom to top, 90 left to right, 180 top to bottom");
+                let mut remove = None;
+                let n = stops.len();
+                for (k, s) in stops.iter_mut().enumerate() {
+                    num(ui, &format!("Stop {} position", k + 1), &mut s.at, 0.0..=1.0, 0.005);
+                    color(ui, &format!("Stop {} color", k + 1), &mut s.color);
+                    if n > 2 {
+                        ui.label("");
+                        if ui.small_button(format!("Remove stop {}", k + 1)).clicked() {
+                            remove = Some(k);
+                        }
+                        ui.end_row();
+                    }
+                }
+                if let Some(k) = remove {
+                    stops.remove(k);
+                }
+                ui.label("");
+                if ui.button("Add stop").clicked() {
+                    let last = stops.last().map_or(Color::WHITE, |s| s.color);
+                    let at = stops.last().map_or(1.0, |s| s.at);
+                    if let Some(prev) = stops.last_mut() {
+                        prev.at = (at - 0.1).max(0.0);
+                    }
+                    stops.push(Stop { at, color: last });
+                }
+                ui.end_row();
+            }
+            Background::Image { path, fit, dim, color: c } => {
+                let l = ui.label("Image");
+                ui.horizontal(|ui| {
+                    ui.monospace(path.as_str()).labelled_by(l.id);
+                    if ui.button("Choose\u{2026}").clicked() {
+                        asks.push(Ask::BackgroundImage);
+                    }
+                });
+                ui.end_row();
+                choice(ui, "Fit", fit, &[(ImageFit::Cover, "Cover (crop)"), (ImageFit::Contain, "Contain (letterbox)")]);
+                num(ui, "Dim", dim, 0.0..=1.0, 0.01);
+                color(ui, "Letterbox color", c);
+            }
+        }
+    });
+    if overridden {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("This screen has its own background.").weak());
+            if ui.small_button("Use the template background").clicked() {
+                p.screens[i].background = None;
+            }
+        });
+    }
+    if bg != before {
+        edit::set_background(p, i, scope, bg);
+    }
+}
+
+fn shot(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope) {
+    let mut st = p.screens[i].shot_style(&p.template);
+    let before = st.clone();
+    form(ui, "shot", |ui| {
+        num(ui, "Padding", &mut st.padding, 0.0..=1000.0, 1.0);
+        num(ui, "Corner radius", &mut st.radius, 0.0..=1000.0, 1.0);
+        choice(ui, "Bleed", &mut st.bleed, &[(Bleed::Edge, "Run off the edge"), (Bleed::None, "Fit inside")]);
+        num(ui, "Offset X", &mut st.offset_x, -5000.0..=5000.0, 1.0);
+        num(ui, "Offset Y", &mut st.offset_y, -5000.0..=5000.0, 1.0);
+        num(ui, "Scale", &mut st.scale, 0.05..=5.0, 0.005);
+        num(ui, "Tilt", &mut st.rotation, -180.0..=180.0, 0.25);
+        num(ui, "Shadow X", &mut st.shadow.dx, -5000.0..=5000.0, 1.0);
+        num(ui, "Shadow Y", &mut st.shadow.dy, -5000.0..=5000.0, 1.0);
+        num(ui, "Shadow blur", &mut st.shadow.blur, 0.0..=1000.0, 1.0);
+        color(ui, "Shadow color", &mut st.shadow.color);
+        note(ui, "Lengths are in design units: 1/1000 of the canvas width");
+    });
+    if let Some(o) = p.screens[i].shot.clone() {
+        let mut names = Vec::new();
+        for (n, set) in [
+            ("padding", o.padding.is_some()),
+            ("radius", o.radius.is_some()),
+            ("shadow", o.shadow.is_some()),
+            ("bleed", o.bleed.is_some()),
+            ("offset", o.offset_x.is_some() || o.offset_y.is_some()),
+            ("scale", o.scale.is_some()),
+            ("tilt", o.rotation.is_some()),
+        ] {
+            if set {
+                names.push(n);
+            }
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new(format!("This screen overrides: {}.", names.join(", "))).weak());
+            if ui.small_button("Reset to template").clicked() {
+                p.screens[i].shot = None;
+            }
+        });
+    }
+    if st != before {
+        edit::set_shot_style(p, i, scope, &st);
+    }
+}
+
+fn family_combo(ui: &mut Ui, family: &mut Option<String>, families: &[String]) -> bool {
+    let current = family.clone().unwrap_or_else(|| format!("{} (bundled)", shotsmith_core::text::DEFAULT_FAMILY));
+    let mut changed = false;
+    let l = ui.label("Font");
+    egui::ComboBox::from_id_salt("family")
+        .selected_text(current)
+        .show_ui(ui, |ui| {
+            if ui.selectable_label(family.is_none(), format!("{} (bundled)", shotsmith_core::text::DEFAULT_FAMILY)).clicked() && family.is_some() {
+                *family = None;
+                changed = true;
+            }
+            for f in families.iter().filter(|f| f.as_str() != shotsmith_core::text::DEFAULT_FAMILY) {
+                if ui.selectable_label(family.as_deref() == Some(f), f).clicked() && family.as_deref() != Some(f) {
+                    *family = Some(f.clone());
+                    changed = true;
+                }
+            }
+        })
+        .response
+        .labelled_by(l.id);
+    ui.end_row();
+    changed
+}
+
+fn style_rows(ui: &mut Ui, st: &mut TextStyle, families: &[String]) {
+    family_combo(ui, &mut st.family, families);
+    let weights: Vec<(u16, &str)> = vec![
+        (100, "100 Thin"),
+        (200, "200"),
+        (300, "300 Light"),
+        (400, "400 Regular"),
+        (500, "500"),
+        (600, "600 Semibold"),
+        (700, "700 Bold"),
+        (800, "800 Extra bold"),
+        (900, "900 Black"),
+    ];
+    choice(ui, "Weight", &mut st.weight, &weights);
+    num(ui, "Size", &mut st.size, 1.0..=1000.0, 0.5);
+    color(ui, "Text color", &mut st.color);
+    choice(ui, "Align", &mut st.align, &[(TextAlign::Left, "Left"), (TextAlign::Center, "Center"), (TextAlign::Right, "Right")]);
+    num(ui, "Line height", &mut st.line_height, 0.5..=4.0, 0.01);
+}
+
+fn text_element(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope, which: Element, families: &[String]) {
+    form(ui, "text-style", |ui| {
+        let st = if which == Element::Headline { &mut p.template.headline } else { &mut p.template.subtitle };
+        style_rows(ui, st, families);
+        note(ui, "Text styles are shared by all screens");
+    });
+    ui.separator();
+    let mut pose = edit::text_pose(p, i);
+    let before = pose;
+    form(ui, "text-pose", |ui| {
+        num(ui, "Text offset X", &mut pose.offset_x, -5000.0..=5000.0, 1.0);
+        num(ui, "Text offset Y", &mut pose.offset_y, -5000.0..=5000.0, 1.0);
+        num(ui, "Text scale", &mut pose.scale, 0.1..=5.0, 0.005);
+    });
+    if p.screens[i].text.is_some() {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("This screen moves or scales its text.").weak());
+            if ui.small_button("Reset text position").clicked() {
+                p.screens[i].text = None;
+            }
+        });
+    }
+    if pose != before {
+        edit::set_text_pose(p, i, scope, pose);
+    }
+}
+
+fn localized_row(ui: &mut Ui, label: &str, loc: &mut Localized, locale: &str, default_locale: &str, locales: &[String]) {
+    let mut s = if loc.has(locale) { loc.get(locale, locale).unwrap_or_default().to_string() } else { String::new() };
+    let hint = loc.get(locale, default_locale).filter(|_| !loc.has(locale)).map(|f| format!("(falls back to: {f})")).unwrap_or_default();
+    if text_multi(ui, label, &mut s, &hint) {
+        edit::set_localized(loc, locale, locales, &s);
+    }
+}
+
+fn screen(ui: &mut Ui, p: &mut Project, i: usize, locale: &str, asks: &mut Vec<Ask>) {
+    let locales = p.export_locales();
+    let default_locale = p.default_locale.clone();
+    let s = &mut p.screens[i];
+    form(ui, "screen", |ui| {
+        text(ui, "Screen id", &mut s.id);
+        localized_row(ui, &format!("Headline ({locale})"), &mut s.headline, locale, &default_locale, &locales);
+        localized_row(ui, &format!("Subtitle ({locale})"), &mut s.subtitle, locale, &default_locale, &locales);
+        let mut list = s.sizes.as_ref().map(|v| v.join(", ")).unwrap_or_default();
+        if text(ui, "Sizes", &mut list) {
+            let v: Vec<String> = list.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
+            s.sizes = (!v.is_empty()).then_some(v);
+        }
+        note(ui, "Size ids, classes or stores; empty means every size that is not opt-in");
+    });
+    ui.label(egui::RichText::new("Screenshot").strong());
+    let entries: Vec<(Option<String>, String)> = match &s.screenshot {
+        ScreenshotRef::Path(p) => vec![(None, p.clone())],
+        ScreenshotRef::ByClass(m) => m.iter().map(|(k, v)| (Some(k.clone()), v.clone())).collect(),
+    };
+    let mut remove = None;
+    for (k, path) in &entries {
+        ui.horizontal(|ui| {
+            ui.label(k.as_deref().unwrap_or("all sizes"));
+            ui.monospace(path);
+            if ui.small_button("Replace\u{2026}").clicked() {
+                asks.push(Ask::Screenshot(k.clone()));
+            }
+            if let Some(key) = k.as_ref().filter(|k| k.as_str() != "default")
+                && ui.small_button("Remove").clicked()
+            {
+                remove = Some(key.clone());
+            }
+        });
+    }
+    if let (Some(k), ScreenshotRef::ByClass(m)) = (remove, &mut s.screenshot) {
+        m.remove(&k);
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Add a screenshot for:");
+        for class in ["phone", "tablet", "wide"] {
+            let has = matches!(&s.screenshot, ScreenshotRef::ByClass(m) if m.contains_key(class));
+            if !has && ui.small_button(class).clicked() {
+                asks.push(Ask::Screenshot(Some(class.to_string())));
+            }
+        }
+    });
+}
+
+fn layout(ui: &mut Ui, p: &mut Project) {
+    let t = &mut p.template;
+    form(ui, "layout", |ui| {
+        choice(
+            ui,
+            "Layout",
+            &mut t.layout,
+            &[(LayoutKind::Auto, "Auto"), (LayoutKind::Stack, "Stack (text above or below)"), (LayoutKind::Side, "Side (text beside)")],
+        );
+        num(ui, "Side layout scale", &mut t.side_scale, 0.05..=4.0, 0.01);
+        choice(ui, "Text position", &mut t.text.position, &[(TextPosition::Start, "Top or left"), (TextPosition::End, "Bottom or right")]);
+        num(ui, "Text margin top/bottom", &mut t.text.margin_y, 0.0..=2000.0, 1.0);
+        num(ui, "Text margin sides", &mut t.text.margin_x, 0.0..=2000.0, 1.0);
+        num(ui, "Headline-subtitle gap", &mut t.text.gap, 0.0..=2000.0, 1.0);
+        num(ui, "Side text column", &mut t.text.side_width, 0.1..=1.0, 0.005);
+        note(ui, "Shared by all screens");
+    });
+}
+
+fn project(ui: &mut Ui, p: &mut Project, new_locale: &mut String, asks: &mut Vec<Ask>) {
+    form(ui, "project", |ui| {
+        text(ui, "Name", &mut p.name);
+        text(ui, "Default locale", &mut p.default_locale);
+    });
+    ui.label(egui::RichText::new("Locales").strong());
+    let mut remove = None;
+    for l in p.export_locales() {
+        ui.horizontal(|ui| {
+            ui.monospace(&l);
+            if l == p.default_locale {
+                ui.label(egui::RichText::new("default").weak());
+            } else if ui.small_button(format!("Remove {l}")).clicked() {
+                remove = Some(l.clone());
+            }
+        });
+    }
+    if let Some(l) = remove {
+        edit::remove_locale(p, &l);
+    }
+    ui.horizontal(|ui| {
+        let r = ui.add(egui::TextEdit::singleline(new_locale).desired_width(80.0).hint_text("e.g. de"));
+        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if (ui.button("Add locale").clicked() || enter) && edit::add_locale(p, new_locale) {
+            new_locale.clear();
+        }
+    });
+    ui.label(egui::RichText::new("Fonts").strong());
+    let mut remove = None;
+    for (k, f) in p.fonts.iter().enumerate() {
+        ui.horizontal(|ui| {
+            ui.monospace(f);
+            if ui.small_button("Remove").clicked() {
+                remove = Some(k);
+            }
+        });
+    }
+    if let Some(k) = remove {
+        p.fonts.remove(k);
+    }
+    if ui.button("Add font\u{2026}").clicked() {
+        asks.push(Ask::Font);
+    }
+    ui.label(egui::RichText::new("System fonts are never used, so exports look the same everywhere.").weak().small());
+    ui.label(egui::RichText::new("Default export").strong());
+    form(ui, "export-defaults", |ui| {
+        check(ui, "Landscape", &mut p.export.landscape);
+    });
+    egui::CollapsingHeader::new("Default sizes").show(ui, |ui| {
+        for z in sizes::CATALOG {
+            let mut on = if p.export.sizes.is_empty() { z.default } else { p.export.sizes.iter().any(|s| s == z.id) };
+            if ui.checkbox(&mut on, format!("{} ({}\u{d7}{})", z.label, z.width, z.height)).changed() {
+                if p.export.sizes.is_empty() {
+                    p.export.sizes = sizes::defaults().map(|d| d.id.to_string()).collect();
+                }
+                p.export.sizes.retain(|s| s != z.id);
+                if on {
+                    p.export.sizes = sizes::CATALOG
+                        .iter()
+                        .filter(|c| c.id == z.id || p.export.sizes.iter().any(|s| s == c.id))
+                        .map(|c| c.id.to_string())
+                        .collect();
+                }
+                let defaults: Vec<String> = sizes::defaults().map(|d| d.id.to_string()).collect();
+                if p.export.sizes == defaults {
+                    p.export.sizes.clear();
+                }
+            }
+        }
+    });
+}

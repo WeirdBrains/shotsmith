@@ -1,0 +1,353 @@
+//! Headless UI tests: the editor runs in egui_kittest without a window, GPU or display server. Each
+//! test works on a project in a temporary directory and answers file dialogs with canned paths.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use egui::Role;
+use egui::{Event, Modifiers, PointerButton, Pos2, Vec2, pos2, vec2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use shotsmith_core::document::Document;
+use shotsmith_core::edit::{Element, Scope};
+use shotsmith_core::export::{self, ExportOptions};
+use shotsmith_core::project::Localized;
+use shotsmith_editor::chrome::Chrome;
+use shotsmith_editor::dialogs::ScriptedDialogs;
+use shotsmith_editor::{Editor, Options};
+
+fn editor(dialogs: ScriptedDialogs) -> Editor {
+    let ctx = egui::Context::default();
+    let mut ed = Editor::new(
+        &ctx,
+        Options { inline_render: true, dialogs: Box::new(dialogs), chrome: Chrome { mac: false, tiling: false }, recent: Vec::new() },
+    );
+    ed.export.inline = true;
+    ed
+}
+
+fn harness(ed: Editor) -> Harness<'static, Editor> {
+    let mut h = Harness::builder().with_size(vec2(1400.0, 900.0)).build_ui_state(|ui, ed: &mut Editor| ed.show(ui), ed);
+    settle(&mut h);
+    h
+}
+
+fn settle(h: &mut Harness<'_, Editor>) {
+    h.run_steps(6);
+}
+
+/// The example project (four screens, English and German) in a temp dir.
+fn example() -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let proj = dir.path().join("proj");
+    Document::create(&proj, "Trailmix", true).unwrap();
+    (dir, proj)
+}
+
+fn opened(dialogs: ScriptedDialogs) -> (tempfile::TempDir, PathBuf, Harness<'static, Editor>) {
+    let (dir, proj) = example();
+    let mut ed = editor(dialogs);
+    ed.open(&proj);
+    (dir, proj, harness(ed))
+}
+
+fn write_png(path: &Path, w: u32, h: u32) {
+    image::RgbaImage::from_pixel(w, h, image::Rgba([200, 30, 30, 255])).save(path).unwrap();
+}
+
+/// Screen position of a canvas pixel of the shown preview.
+fn on_canvas(h: &Harness<'_, Editor>, px: (f32, f32)) -> Pos2 {
+    let ed = h.state();
+    let rect = ed.canvas.rect.unwrap();
+    let o = ed.canvas.outline.as_ref().unwrap();
+    pos2(rect.min.x + px.0 * rect.width() / o.width as f32, rect.min.y + px.1 * rect.height() / o.height as f32)
+}
+
+fn drag(h: &mut Harness<'_, Editor>, from: Pos2, by: Vec2) {
+    h.event(Event::PointerMoved(from));
+    h.step();
+    h.event(Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.step();
+    for k in 1..=4 {
+        h.event(Event::PointerMoved(from + by * (k as f32 / 4.0)));
+        h.step();
+    }
+    let dragging_scale = h.state().canvas.render_scale();
+    h.event(Event::PointerButton { pos: from + by, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    settle(h);
+    assert!(dragging_scale < h.state().canvas.render_scale(), "the preview renders at a reduced scale while dragging");
+}
+
+#[derive(Debug)]
+struct Dropped(PathBuf);
+
+impl egui::DroppedFile for Dropped {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|e| e.to_string())
+    }
+}
+
+#[test]
+fn opening_a_project_renders_the_preview_and_every_thumbnail() {
+    let (_d, _p, mut h) = opened(ScriptedDialogs::default());
+    let ed = h.state();
+    assert!(ed.canvas.has_image(), "preview texture");
+    assert!(ed.canvas.error.is_none(), "{:?}", ed.canvas.error);
+    let o = ed.canvas.outline.as_ref().unwrap();
+    assert!(o.shot.is_some() && o.texts.len() == 2);
+    let (w, hgt) = ed.size.dims(false);
+    assert!((o.width as f32 / o.height as f32 - w as f32 / hgt as f32).abs() < 0.01, "preview keeps the export aspect");
+    assert_eq!(ed.thumbs.len(), 4);
+    assert!(ed.thumbs.values().all(|t| t.texture.is_ok()));
+    assert_eq!(ed.issue_counts(), (0, 0));
+
+    let n = h.get_by_label("3 \u{b7} insights");
+    n.click();
+    settle(&mut h);
+    assert_eq!(h.state().screen, 2);
+}
+
+#[test]
+fn inspector_edits_are_undoable_and_redoable() {
+    let (_d, _p, mut h) = opened(ScriptedDialogs::default());
+    let before = h.state().project().unwrap().clone();
+    h.get_by_label("Headline (en)").click();
+    settle(&mut h);
+    h.get_by_label("Headline (en)").type_text(" now");
+    settle(&mut h);
+    // Leave the field so the edit is committed as one undo step.
+    h.event(Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+    settle(&mut h);
+    let edited = h.state().project().unwrap().screens[0].headline.get("en", "en").unwrap().to_string();
+    assert!(edited.contains(" now"), "{edited}");
+    assert_eq!(h.state().project().unwrap().screens[0].headline.get("de", "en"), before.screens[0].headline.get("de", "en"), "German is untouched");
+    assert!(h.state().doc.as_ref().unwrap().is_dirty());
+
+    h.key_press_modifiers(Modifiers::COMMAND, egui::Key::Z);
+    settle(&mut h);
+    assert_eq!(h.state().project().unwrap(), &before);
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, egui::Key::Z);
+    settle(&mut h);
+    assert!(h.state().project().unwrap().screens[0].headline.get("en", "en").unwrap().contains(" now"));
+}
+
+#[test]
+fn dragging_the_screenshot_moves_it_for_all_screens_and_undoes_in_one_step() {
+    let (_d, _p, mut h) = opened(ScriptedDialogs::default());
+    let o = h.state().canvas.outline.clone().unwrap();
+    let (r, _) = o.shot.unwrap();
+    // Grab the visible upper part of the screenshot (it bleeds off the bottom).
+    let from = on_canvas(&h, (r.x + r.w / 2.0, r.y + 40.0));
+    let pts_per_px = h.state().canvas.rect.unwrap().width() / o.width as f32;
+    drag(&mut h, from, vec2(60.0, 30.0));
+    let ed = h.state();
+    let p = ed.project().unwrap();
+    let expect_x = 60.0 / pts_per_px / o.unit;
+    assert!((p.template.shot.offset_x - expect_x).abs() < 1.5, "offset_x {} vs {expect_x}", p.template.shot.offset_x);
+    assert!(p.template.shot.offset_y > 0.0);
+    assert!(p.screens[0].shot.as_ref().is_none_or(|o| o.offset_x.is_none()), "the current screen's override is dropped");
+    assert_eq!(ed.selection, Element::Shot);
+
+    h.state_mut().undo();
+    settle(&mut h);
+    assert_eq!(h.state().project().unwrap().template.shot.offset_x, 0.0, "one undo step undoes the whole drag");
+}
+
+#[test]
+fn this_screen_scope_stores_drags_and_handle_resizes_on_the_screen() {
+    let (_d, _p, mut h) = opened(ScriptedDialogs::default());
+    h.get_by_label("This screen").click();
+    settle(&mut h);
+    assert_eq!(h.state().scope, Scope::ThisScreen);
+    let o = h.state().canvas.outline.clone().unwrap();
+    let (_, tr) = o.texts[0];
+    let from = on_canvas(&h, (tr.x + tr.w / 2.0, tr.y + tr.h / 2.0));
+    drag(&mut h, from, vec2(0.0, 25.0));
+    let p = h.state().project().unwrap().clone();
+    assert!(p.screens[0].text.and_then(|t| t.offset_y).is_some_and(|y| y > 0.0), "{:?}", p.screens[0].text);
+    assert_eq!(p.template.text.offset_y, 0.0);
+    assert_eq!(h.state().selection, Element::Headline);
+
+    // The text's resize handle sits at the bottom right of the text block.
+    let o = h.state().canvas.outline.clone().unwrap();
+    let right = o.texts.iter().map(|(_, r)| r.right()).fold(0.0, f32::max);
+    let bottom = o.texts.iter().map(|(_, r)| r.bottom()).fold(0.0, f32::max);
+    let from = on_canvas(&h, (right, bottom));
+    drag(&mut h, from, vec2(40.0, 40.0));
+    let p = h.state().project().unwrap();
+    assert!(p.screens[0].text.and_then(|t| t.scale).is_some_and(|s| s > 1.0), "{:?}", p.screens[0].text);
+    assert_eq!(p.template.text.scale, 1.0);
+}
+
+#[test]
+fn screens_are_added_from_the_dialog_and_by_dropping_then_reordered_and_removed() {
+    let outside = tempfile::tempdir().unwrap();
+    let a = outside.path().join("New Shot.png");
+    let b = outside.path().join("dropped.jpg");
+    write_png(&a, 300, 650);
+    image::RgbImage::from_pixel(300, 650, image::Rgb([10, 200, 10])).save(&b).unwrap();
+    let dialogs = ScriptedDialogs { images: vec![vec![a.clone()]], ..Default::default() };
+    let (_d, proj, mut h) = opened(dialogs);
+
+    h.get_by_label("Add screens\u{2026}").click();
+    settle(&mut h);
+    let ids = |h: &Harness<'_, Editor>| h.state().project().unwrap().screens.iter().map(|s| s.id.clone()).collect::<Vec<_>>();
+    assert_eq!(ids(&h), ["today", "new-shot", "activity", "insights", "profile"]);
+    assert_eq!(h.state().screen, 1);
+    assert!(proj.join("assets/new-shot.png").is_file(), "the screenshot is copied into the project");
+
+    h.input_mut().dropped_files.push(Arc::new(Dropped(b.clone())));
+    settle(&mut h);
+    assert_eq!(ids(&h)[2], "dropped");
+    assert_eq!(h.state().thumbs.len(), 6);
+
+    h.get_by_label("Move right").click();
+    settle(&mut h);
+    assert_eq!(ids(&h)[3], "dropped");
+    assert_eq!(h.state().screen, 3);
+    h.get_by_label("Remove").click();
+    settle(&mut h);
+    assert_eq!(ids(&h), ["today", "new-shot", "activity", "insights", "profile"]);
+    h.get_by_label("Duplicate").click();
+    settle(&mut h);
+    assert_eq!(ids(&h).len(), 6);
+}
+
+#[test]
+fn size_and_locale_switches_re_render_the_preview() {
+    let (_d, _p, mut h) = opened(ScriptedDialogs::default());
+    let en = h.state().canvas.requested_key;
+    h.state_mut().locale = "de".into();
+    settle(&mut h);
+    assert_ne!(h.state().canvas.requested_key, en);
+    h.state_mut().size = shotsmith_core::sizes::find("play-feature").unwrap();
+    settle(&mut h);
+    let o = h.state().canvas.outline.clone().unwrap();
+    assert!((o.width as f32 / o.height as f32 - 1024.0 / 500.0).abs() < 0.02, "{}x{}", o.width, o.height);
+    assert!(h.state().canvas.error.is_none());
+}
+
+#[test]
+fn background_type_and_colors_are_edited_in_the_inspector() {
+    let (_d, _p, mut h) = opened(ScriptedDialogs::default());
+    h.get_by_label_contains("Background").click();
+    settle(&mut h);
+    assert_eq!(h.state().selection, Element::Background);
+    h.get_by_label("Type").click();
+    settle(&mut h);
+    h.get_by_label("Solid color").click();
+    settle(&mut h);
+    let p = h.state().project().unwrap();
+    assert!(matches!(p.template.background, shotsmith_core::project::Background::Solid { .. }), "{:?}", p.template.background);
+}
+
+#[test]
+fn export_writes_the_same_files_as_the_command_line() {
+    let (dir, proj, mut h) = opened(ScriptedDialogs::default());
+    h.get_by_label("Export\u{2026}").click();
+    settle(&mut h);
+    assert!(h.state().export.open);
+    let out = dir.path().join("out-editor");
+    h.state_mut().export.out = out.display().to_string();
+    h.state_mut().export.sizes = ["ios-iphone-6.9", "play-feature"].into_iter().collect();
+    settle(&mut h);
+    let b = h.get_by_role_and_label(Role::Button, "Export");
+    b.click();
+    settle(&mut h);
+    let last = h.state().export.last.clone();
+    let Some(Ok((n, _))) = last else { panic!("export failed: {last:?}") };
+    // One feature graphic (only the first screen renders at it) plus four screens, in two locales.
+    assert_eq!(n, 10);
+
+    let (project, base) = shotsmith_core::Project::load(&proj.join("shotsmith.json")).unwrap();
+    let opts = ExportOptions { sizes: Some(vec!["ios-iphone-6.9".into(), "play-feature".into()]), landscape: Some(false), ..Default::default() };
+    let jobs = export::plan(&project, &opts).unwrap();
+    let cli_out = dir.path().join("out-cli");
+    export::run(&project, &base, &jobs, &cli_out, 2, &|_, _| {}).unwrap();
+    for j in &jobs {
+        assert_eq!(std::fs::read(out.join(&j.path)).unwrap(), std::fs::read(cli_out.join(&j.path)).unwrap(), "{}", j.path.display());
+    }
+}
+
+#[test]
+fn save_clears_the_dirty_state_and_writes_the_file() {
+    let (_d, proj, mut h) = opened(ScriptedDialogs::default());
+    h.state_mut().doc.as_mut().unwrap().project.screens[1].headline = Localized::All("Changed".into());
+    settle(&mut h);
+    assert!(h.state().doc.as_ref().unwrap().is_dirty());
+    h.key_press_modifiers(Modifiers::COMMAND, egui::Key::S);
+    settle(&mut h);
+    assert!(!h.state().doc.as_ref().unwrap().is_dirty());
+    let (p, _) = shotsmith_core::Project::load(&proj.join("shotsmith.json")).unwrap();
+    assert_eq!(p.screens[1].headline, Localized::All("Changed".into()));
+}
+
+#[test]
+fn autosaved_work_is_offered_for_recovery() {
+    let (_dir, proj) = example();
+    let mut doc = Document::open(&proj).unwrap();
+    doc.project.name = "Recovered".into();
+    doc.autosave().unwrap();
+    let mut ed = editor(ScriptedDialogs::default());
+    ed.open(&proj);
+    let mut h = harness(ed);
+    h.get_by_label("Restore").click();
+    settle(&mut h);
+    assert_eq!(h.state().project().unwrap().name, "Recovered");
+    assert!(h.state().doc.as_ref().unwrap().is_dirty());
+}
+
+#[test]
+fn a_new_project_is_created_from_the_welcome_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("fresh");
+    let mut h = harness(editor(ScriptedDialogs { folders: vec![target.clone()], ..Default::default() }));
+    h.get_by_label("New project\u{2026}").click();
+    settle(&mut h);
+    h.get_by_label("Choose folder and create\u{2026}").click();
+    settle(&mut h);
+    assert!(target.join("shotsmith.json").is_file());
+    assert_eq!(h.state().project().unwrap().screens.len(), 4);
+    assert!(h.state().canvas.has_image());
+}
+
+#[test]
+fn unsaved_changes_are_confirmed_before_opening_another_project() {
+    let (other_dir, other) = example();
+    let dialogs = ScriptedDialogs { files: vec![other.join("shotsmith.json")], ..Default::default() };
+    let (_d, _p, mut h) = opened(dialogs);
+    h.state_mut().doc.as_mut().unwrap().project.name = "Dirty".into();
+    settle(&mut h);
+    h.key_press_modifiers(Modifiers::COMMAND, egui::Key::O);
+    settle(&mut h);
+    h.get_by_label("Don\u{2019}t save").click();
+    settle(&mut h);
+    let file = h.state().doc.as_ref().unwrap().file().to_path_buf();
+    assert!(file.starts_with(std::path::absolute(other_dir.path()).unwrap()), "{}", file.display());
+}
+
+#[test]
+fn dragging_a_thumbnail_reorders_the_screens() {
+    let (_d, _p, mut h) = opened(ScriptedDialogs::default());
+    let first = h.get_by_label("1 \u{b7} today").rect();
+    let third = h.get_by_label("3 \u{b7} insights").rect();
+    // Grab the first thumbnail (above its label) and drop it past the third.
+    let from = first.center() - vec2(0.0, 40.0);
+    let by = vec2(third.right() + 2.0 - from.x, 0.0);
+    h.event(Event::PointerMoved(from));
+    h.step();
+    h.event(Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.step();
+    for k in 1..=4 {
+        h.event(Event::PointerMoved(from + by * (k as f32 / 4.0)));
+        h.step();
+    }
+    h.event(Event::PointerButton { pos: from + by, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    settle(&mut h);
+    let ids: Vec<String> = h.state().project().unwrap().screens.iter().map(|s| s.id.clone()).collect();
+    assert_eq!(ids, ["activity", "insights", "today", "profile"]);
+    assert_eq!(h.state().screen, 2);
+}
