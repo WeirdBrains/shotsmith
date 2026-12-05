@@ -2,6 +2,17 @@
 
 Running notes for whoever picks up Shotsmith next. Dated entries, newest first.
 
+## 2026-12-05: milestone 5 in progress (first release, 0.1.0)
+
+Resume checklist; check each item's state before repeating it (tags, `gh release list`, crates.io, TAUR).
+
+- Done: Apple `.strings` and completions (0a452a5); release packaging, vendored `weirdnet-release` 0.5.1,
+  `release.toml`, Release workflow (3e6a5cb, c8af775). Release workflow dispatch on main built Linux, macOS,
+  Windows, FreeBSD and OpenBSD artifacts for x86_64 and ARM64 (see `docs/RELEASES.md`).
+- Next, in order: `scripts/weirdnet-release/run cut --first` (tag v0.1.0, crates); tag workflow; download
+  artifacts; gpg-sign Arch packages; `github 0.1.0`; `assets 0.1.0`; PKGBUILD sums, `.SRCINFO`,
+  `packaging/nix/release.json`; `taur 0.1.0`; site download links; install test.
+
 ## 2026-12-05: milestone 4 done (localization, fastlane, store limits, fonts)
 
 - Commits on main, in order: text export and import (CSV and JSON) with the Translations window; per-locale
