@@ -280,7 +280,7 @@ fn export_writes_the_same_files_as_the_command_line() {
         h.run();
     }
     let last = h.state().export.last.clone();
-    let Some(Ok((n, _))) = last else { panic!("export failed: {last:?}") };
+    let Some(Ok((n, _, _))) = last else { panic!("export failed: {last:?}") };
     // One feature graphic (only the first screen renders at it) plus four screens, in two locales.
     assert_eq!(n, 10);
 
@@ -539,4 +539,24 @@ fn a_screen_gets_its_own_screenshot_in_another_locale() {
     h.get_by_label("Use the en screenshot").click();
     settle(&mut h);
     assert!(h.state().project().unwrap().screens[0].by_locale.is_empty());
+}
+
+#[test]
+fn text_contrast_notes_show_in_problems_and_auto_color_fixes_them() {
+    let (_d, _proj, mut h) = opened(ScriptedDialogs::default());
+    h.state_mut().selection = Element::Headline;
+    h.state_mut().doc.as_mut().unwrap().project.template.background =
+        shotsmith_core::project::Background::Solid { color: shotsmith_core::Color::rgb(0xf6, 0xf6, 0xf2) };
+    settle(&mut h);
+    let notes = h.state().canvas.outline.as_ref().unwrap().notes.clone();
+    assert!(notes.iter().any(|n| n.starts_with("headline: low contrast")), "{notes:?}");
+    h.state_mut().show_issues = true;
+    settle(&mut h);
+    assert!(h.query_by_label("In this preview").is_some());
+    h.get_by_label("Auto color").click();
+    settle(&mut h);
+    assert!(h.state().project().unwrap().template.headline.auto_color);
+    settle(&mut h);
+    let notes = h.state().canvas.outline.as_ref().unwrap().notes.clone();
+    assert!(!notes.iter().any(|n| n.starts_with("headline")), "{notes:?}");
 }

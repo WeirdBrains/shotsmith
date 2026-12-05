@@ -72,8 +72,11 @@ fn render(a: RenderArgs) -> Result<ExitCode, Error> {
             println!("{}", p.display());
         }
     };
-    let written = export::run(&project, &base, &jobs, &a.out, workers, &progress)?;
-    eprintln!("shotsmith: wrote {} images to {}", written.len(), a.out.display());
+    let report = export::run_report(&project, &base, &jobs, &a.out, workers, &progress)?;
+    for n in &report.notes {
+        eprintln!("shotsmith: warning: {n}");
+    }
+    eprintln!("shotsmith: wrote {} images to {}", report.files.len(), a.out.display());
     Ok(ExitCode::SUCCESS)
 }
 

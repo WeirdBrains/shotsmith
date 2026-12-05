@@ -5,8 +5,8 @@ use egui::Ui;
 use shotsmith_core::Color;
 use shotsmith_core::edit::{self, Element, Scope};
 use shotsmith_core::project::{
-    Arrangement, Background, Bleed, Cutout, FrameKind, FrameScreen, ImageFit, LayoutKind, Localized, Project, ScreenshotRef, Shadow, Stop, TextAlign,
-    TextPosition, TextStyle,
+    Arrangement, Background, Bleed, Cutout, FrameKind, FrameScreen, ImageFit, LayoutKind, Localized, Project, ScreenshotRef, Scrim, ScrimKind,
+    Shadow, Stop, TextAlign, TextPosition, TextStyle,
 };
 use shotsmith_core::project::{MAX_GROUP, MAX_PANORAMA};
 use shotsmith_core::sizes;
@@ -499,16 +499,56 @@ fn style_rows(ui: &mut Ui, st: &mut TextStyle, families: &[String]) {
     choice(ui, "Weight", &mut st.weight, &weights);
     num(ui, "Size", &mut st.size, 1.0..=1000.0, 0.5);
     color(ui, "Text color", &mut st.color);
+    check(ui, "Auto color", &mut st.auto_color);
+    let mut has_accent = st.accent.is_some();
+    if check(ui, "Accent color", &mut has_accent) {
+        st.accent = has_accent.then_some(st.accent.unwrap_or(Color::rgb(0xff, 0xd6, 0x0a)));
+    }
+    if let Some(a) = st.accent.as_mut() {
+        color(ui, "Accent", a);
+    }
     choice(ui, "Align", &mut st.align, &[(TextAlign::Left, "Left"), (TextAlign::Center, "Center"), (TextAlign::Right, "Right")]);
     num(ui, "Line height", &mut st.line_height, 0.5..=4.0, 0.01);
+}
+
+fn scrim_rows(ui: &mut Ui, scrim: &mut Option<Scrim>) {
+    form(ui, "scrim", |ui| {
+        let mut kind = scrim.map(|s| s.kind);
+        if choice(
+            ui,
+            "Scrim",
+            &mut kind,
+            &[(None, "None"), (Some(ScrimKind::Box), "Box behind the text"), (Some(ScrimKind::Fade), "Fade from the edge")],
+        ) {
+            *scrim = kind.map(|k| {
+                let mut s = scrim.unwrap_or_default();
+                if k == ScrimKind::Fade && s.kind != k {
+                    s.padding = 160.0;
+                }
+                s.kind = k;
+                s
+            });
+        }
+        if let Some(s) = scrim.as_mut() {
+            color(ui, "Scrim color", &mut s.color);
+            num(ui, if s.kind == ScrimKind::Fade { "Fade length" } else { "Scrim padding" }, &mut s.padding, 0.0..=2000.0, 1.0);
+            if s.kind == ScrimKind::Box {
+                num(ui, "Scrim corners", &mut s.radius, 0.0..=1000.0, 1.0);
+            }
+            note(ui, "Behind the headline and subtitle on every screen");
+        }
+    });
 }
 
 fn text_element(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope, which: Element, families: &[String]) {
     form(ui, "text-style", |ui| {
         let st = if which == Element::Headline { &mut p.template.headline } else { &mut p.template.subtitle };
         style_rows(ui, st, families);
-        note(ui, "Text styles are shared by all screens");
+        note(ui, "Text styles are shared by all screens. Auto color picks white or near-black from what is under the text");
+        note(ui, "In the text: **strong**, ==accent== and ^^big^^");
     });
+    ui.separator();
+    scrim_rows(ui, &mut p.template.text.scrim);
     ui.separator();
     let mut pose = edit::text_pose(p, i);
     let before = pose;

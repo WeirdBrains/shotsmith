@@ -199,6 +199,59 @@ pub struct TextStyle {
     pub align: TextAlign,
     /// Line height as a multiple of the font size.
     pub line_height: f32,
+    /// Color of `==accent==` spans. Default: the text color.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent: Option<Color>,
+    /// Draw the text white or near-black, whichever stands out more from the pixels under it (the alpha of
+    /// `color` is kept; accent spans keep their color).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub auto_color: bool,
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+/// A shape drawn behind the text so it reads on a busy background.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Scrim {
+    /// The shape.
+    #[serde(default)]
+    pub kind: ScrimKind,
+    /// Color; alpha is the strength.
+    pub color: Color,
+    /// Box: space around the text. Fade: how far past the text the fade reaches. Design units.
+    #[serde(default = "default_scrim_padding")]
+    pub padding: f32,
+    /// Corner radius of the box in design units.
+    #[serde(default = "default_scrim_radius")]
+    pub radius: f32,
+}
+
+fn default_scrim_padding() -> f32 {
+    40.0
+}
+
+fn default_scrim_radius() -> f32 {
+    28.0
+}
+
+/// The scrim's shape.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ScrimKind {
+    /// A rounded box around the headline and subtitle.
+    #[default]
+    Box,
+    /// A band from the canvas edge beside the text, solid at the edge and fading out past the text.
+    Fade,
+}
+
+impl Default for Scrim {
+    fn default() -> Self {
+        Scrim { kind: ScrimKind::Box, color: Color::rgba(0, 0, 0, 0x8c), padding: default_scrim_padding(), radius: default_scrim_radius() }
+    }
 }
 
 /// Where the text block sits and how far it is from the edges.
@@ -225,6 +278,9 @@ pub struct TextBlock {
     /// Scale of the text's font sizes and gap (1 is unchanged).
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub scale: f32,
+    /// A shape behind the text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scrim: Option<Scrim>,
 }
 
 fn is_zero(v: &f32) -> bool {
@@ -577,7 +633,16 @@ impl Default for Template {
                 angle: 160.0,
                 stops: vec![Stop { at: 0.0, color: Color::rgb(0x1b, 0x2a, 0x6b) }, Stop { at: 1.0, color: Color::rgb(0x6a, 0x3c, 0xc9) }],
             },
-            headline: TextStyle { family: None, weight: 800, size: 84.0, color: Color::WHITE, align: TextAlign::Center, line_height: 1.08 },
+            headline: TextStyle {
+                family: None,
+                weight: 800,
+                size: 84.0,
+                color: Color::WHITE,
+                align: TextAlign::Center,
+                line_height: 1.08,
+                accent: None,
+                auto_color: false,
+            },
             subtitle: TextStyle {
                 family: None,
                 weight: 600,
@@ -585,6 +650,8 @@ impl Default for Template {
                 color: Color::rgba(255, 255, 255, 0xd9),
                 align: TextAlign::Center,
                 line_height: 1.3,
+                accent: None,
+                auto_color: false,
             },
             text: TextBlock {
                 position: TextPosition::Start,
@@ -595,6 +662,7 @@ impl Default for Template {
                 offset_x: 0.0,
                 offset_y: 0.0,
                 scale: 1.0,
+                scrim: None,
             },
             shot: ShotStyle {
                 padding: 90.0,
@@ -1199,6 +1267,11 @@ impl Project {
             }
         }
         Self::validate_text_nudge(&t.text, at, out);
+        if let Some(sc) = &t.text.scrim
+            && !(sc.padding.is_finite() && (0.0..=2000.0).contains(&sc.padding) && sc.radius.is_finite() && (0.0..=1000.0).contains(&sc.radius))
+        {
+            err(out, format!("{at}: text.scrim padding must be between 0 and 2000 and radius between 0 and 1000"));
+        }
         Self::validate_shot(&t.shot, at, out);
     }
 

@@ -65,7 +65,7 @@ pub fn example_project(name: &str) -> Project {
                 angle: 115.0,
                 stops: vec![
                     Stop { at: 0.0, color: "#7a2e12".parse().expect("color") },
-                    Stop { at: 0.4, color: "#ff6b35".parse().expect("color") },
+                    Stop { at: 0.4, color: "#e4572e".parse().expect("color") },
                     Stop { at: 0.75, color: "#6d28d9".parse().expect("color") },
                     Stop { at: 1.0, color: "#161b2e".parse().expect("color") },
                 ],

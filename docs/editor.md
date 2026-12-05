@@ -84,7 +84,9 @@ Text styles (font, weight, size, color, alignment, line height) and the layout a
   home button, tablet, laptop, desktop window) with its colors, bezel thickness, camera cutout and side
   buttons, or a frame image with its screen area. See [device frames](frames.md).
 - **Headline** and **Subtitle**: font family (the bundled Inter or a project font), weight, size, color,
-  alignment and line height; and the text block's offset and scale.
+  auto color, accent color, alignment and line height; the scrim behind the text (none, box or fade,
+  with color, padding and corners); and the text block's offset and scale. Text fields take
+  `**strong**`, `==accent==` and `^^big^^` markup.
 - **Screen**: id, headline and subtitle in the current locale (empty fields show the fallback text),
   in a locale other than the default its own screenshot for that locale (**Use a LOCALE screenshot…**),
   the sizes the screen renders at, and its screenshots: one for all sizes, or one per size class
@@ -125,6 +127,11 @@ Unsaved work is written to `.shotsmith.json.autosave` next to the project every 
 editor exits without saving. Opening the project again offers to restore it. Saving removes the file.
 Before opening another project, creating one or quitting with unsaved changes, the editor asks whether
 to save them.
+
+## Problems
+
+The status bar counts validation errors and warnings plus the notes of the preview on screen (such as
+low text contrast); click it for the Problems window.
 
 ## Export
 

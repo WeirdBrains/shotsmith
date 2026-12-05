@@ -17,9 +17,12 @@ use crate::app::Editor;
 struct Running {
     total: usize,
     done: Arc<AtomicUsize>,
-    handle: JoinHandle<Result<Vec<PathBuf>, String>>,
+    handle: JoinHandle<Result<export::Report, String>>,
     out: PathBuf,
 }
+
+/// A finished export: the number of files written, where, and the render notes.
+pub type Finished = (usize, PathBuf, Vec<String>);
 
 /// Export dialog state.
 #[derive(Default)]
@@ -37,8 +40,8 @@ pub struct ExportDialog {
     /// Also store the size and landscape choice as the project's export defaults.
     pub save_defaults: bool,
     running: Option<Running>,
-    /// Outcome of the last export: files written and where, or the error.
-    pub last: Option<Result<(usize, PathBuf), String>>,
+    /// Outcome of the last export.
+    pub last: Option<Result<Finished, String>>,
     /// Run on the calling thread (tests).
     pub inline: bool,
 }
@@ -104,7 +107,7 @@ impl ExportDialog {
             let progress = move |_: &export::Job, _: &Path| {
                 counter.fetch_add(1, Ordering::Relaxed);
             };
-            export::run(&project, &base, &jobs, &out2, export::default_workers(), &progress).map_err(|e| e.to_string())
+            export::run_report(&project, &base, &jobs, &out2, export::default_workers(), &progress).map_err(|e| e.to_string())
         };
         let handle = if self.inline {
             let r = work();
@@ -121,7 +124,7 @@ impl ExportDialog {
         if self.running.as_ref().is_some_and(|r| r.handle.is_finished()) {
             let r = self.running.take().expect("running");
             let res = r.handle.join().unwrap_or_else(|_| Err("the export thread panicked".into()));
-            self.last = Some(res.map(|files| (files.len(), r.out)));
+            self.last = Some(res.map(|rep| (rep.files.len(), r.out, rep.notes)));
         }
     }
 }
@@ -196,8 +199,15 @@ pub fn window(ed: &mut Editor, ctx: &egui::Context) {
                 });
             }
             match &x.last {
-                Some(Ok((n, out))) => {
+                Some(Ok((n, out, notes))) => {
                     ui.label(format!("Wrote {n} images to {}", out.display()));
+                    if !notes.is_empty() {
+                        egui::ScrollArea::vertical().id_salt("export-notes").max_height(140.0).show(ui, |ui| {
+                            for note in notes {
+                                ui.label(RichText::new(note).color(ui.visuals().warn_fg_color).small());
+                            }
+                        });
+                    }
                 }
                 Some(Err(e)) => {
                     ui.label(RichText::new(e).color(ui.visuals().error_fg_color));

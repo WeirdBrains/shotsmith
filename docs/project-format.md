@@ -74,7 +74,9 @@ well in git. `shotsmith new` creates a working example; `shotsmith validate` che
 ```
 
 `family` is optional and defaults to the bundled Inter. The bundled weights are 400, 600, 700 and 800; other
-weights use the nearest. `align` is `left`, `center` or `right`.
+weights use the nearest. `align` is `left`, `center` or `right`. Optional: `accent`, the color of
+`==accent==` spans, and `auto_color` (`true` draws the text white or near-black to match what is under
+it). See [rich text and contrast](rendering.md#rich-text).
 
 ### Text block
 
@@ -87,6 +89,7 @@ weights use the nearest. `align` is `left`, `center` or `right`.
 | `side_width` | Width of the text column as a fraction of the canvas width (side layout) |
 | `offset_x`, `offset_y` | Nudge of the text after layout, in design units. Default `0`. The screenshot does not move |
 | `scale` | Multiplier for the font sizes and the gap. Default `1` |
+| `scrim` | Optional shape behind the text: `{ "kind": "box" or "fade", "color", "padding", "radius" }` (padding default 40, radius 28). See [rendering](rendering.md#contrast-auto-color-and-scrims) |
 
 ### Screenshot style
 

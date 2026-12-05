@@ -7,7 +7,8 @@ use image::{GenericImageView, RgbImage, Rgba, RgbaImage};
 use shotsmith_core::color::Color;
 use shotsmith_core::export::{self, ExportOptions};
 use shotsmith_core::project::{
-    Background, Bleed, Frame, FrameKind, LocaleOverride, Localized, Project, Screen, ScreenshotRef, Severity, Shadow, ShotOverride, Stop,
+    Background, Bleed, Frame, FrameKind, LocaleOverride, Localized, Project, Screen, ScreenshotRef, Scrim, ScrimKind, Severity, Shadow, ShotOverride,
+    Stop,
 };
 use shotsmith_core::sizes;
 use shotsmith_core::{Assets, Renderer, encode_png};
@@ -571,4 +572,62 @@ fn a_locale_can_have_its_own_screenshot_background_and_nudges() {
     // JSON round trip.
     let back: Project = serde_json::from_str(&p.to_json()).unwrap();
     assert_eq!(back.screens[0].by_locale, p.screens[0].by_locale);
+}
+
+fn scene_notes(dir: &Path, p: &Project) -> (RgbImage, Vec<String>) {
+    let mut r = Renderer::new(p, Arc::new(Assets::new(dir))).unwrap();
+    let mut scene = r.scene(&p.screens[0], sizes::find("ios-iphone-6.9").unwrap(), "en", false).unwrap();
+    let img = r.draw(&mut scene).unwrap();
+    (img, scene.notes)
+}
+
+/// Pixels in the top band (y 0 to 400) for which `f` holds.
+fn count_top(img: &RgbImage, f: impl Fn([u8; 3]) -> bool) -> usize {
+    (0..400).flat_map(|y| (0..1320).map(move |x| (x, y))).filter(|&(x, y)| f(img.get_pixel(x, y).0)).count()
+}
+
+#[test]
+fn auto_color_picks_dark_text_on_a_light_background_and_low_contrast_is_noted() {
+    let (dir, mut p) = fixture();
+    with_headline(&mut p);
+    p.template.background = Background::Solid { color: Color::rgb(0xf4, 0xf4, 0xf0) };
+    let (img, notes) = scene_notes(dir.path(), &p);
+    assert!(count_top(&img, |c| c[0] < 100) == 0, "white text on a light background shows no dark pixels");
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].starts_with("headline: low contrast"), "{notes:?}");
+    p.template.headline.auto_color = true;
+    let (img, notes) = scene_notes(dir.path(), &p);
+    assert!(count_top(&img, |c| c[0] < 60) > 1000, "dark text");
+    assert!(notes.is_empty(), "{notes:?}");
+}
+
+#[test]
+fn a_scrim_box_or_fade_sits_behind_the_text() {
+    let (dir, mut p) = fixture();
+    with_headline(&mut p);
+    p.template.background = Background::Solid { color: Color::WHITE };
+    p.template.text.scrim = Some(Scrim { kind: ScrimKind::Box, color: Color::rgba(0, 0, 0, 200), padding: 40.0, radius: 20.0 });
+    let (img, notes) = scene_notes(dir.path(), &p);
+    assert!(notes.is_empty(), "{notes:?}");
+    assert_eq!(px(&img, 3, 3), [255, 255, 255], "the box does not reach the corner");
+    assert!(count_top(&img, |c| c[0] < 80) > 5000, "a dark box around the text");
+    p.template.text.scrim = Some(Scrim { kind: ScrimKind::Fade, color: Color::rgba(0, 0, 0, 255), padding: 200.0, radius: 0.0 });
+    let (img, _) = scene_notes(dir.path(), &p);
+    assert_eq!(px(&img, 3, 3), [0, 0, 0], "the fade is solid at the top edge");
+    let bottom = px(&img, 3, 2860);
+    assert_eq!(bottom, [255, 255, 255], "and gone at the bottom");
+}
+
+#[test]
+fn markup_changes_the_drawn_text_and_accent_spans_use_the_accent_color() {
+    let (dir, mut p) = fixture();
+    with_headline(&mut p);
+    let plain = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    let text = p.screens[0].headline.get("en", "en").unwrap().to_string();
+    p.screens[0].headline = Localized::All(format!("=={text}=="));
+    p.template.headline.accent = Some(Color::rgb(255, 0, 0));
+    let accent = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    assert!(count_top(&plain, |c| c == [255, 0, 0]) == 0);
+    assert!(count_top(&accent, |c| c[0] > 200 && c[1] < 60 && c[2] < 60) > 1000, "red text");
+    assert_eq!(count_top(&accent, |c| c[1] > 200), 0, "no white text left");
 }

@@ -9,7 +9,10 @@ use crate::assets::Assets;
 use crate::color::Color;
 use crate::error::{Error, Result};
 use crate::frame::{self, FramePlacement};
-use crate::project::{Arrangement, Background, Bleed, FrameKind, ImageFit, LayoutKind, Project, Screen, ShotStyle, Stop, TextPosition, TextStyle};
+use crate::project::{
+    Arrangement, Background, Bleed, FrameKind, ImageFit, LayoutKind, Project, Screen, Scrim, ScrimKind, ShotStyle, Stop, TextAlign, TextPosition,
+    TextStyle,
+};
 use crate::raster::{Rect, Span};
 use crate::sizes::SizeSpec;
 use crate::text::{TextEngine, TextLayout, TextSpec};
@@ -96,8 +99,23 @@ pub struct TextPlacement {
     pub role: TextRole,
     /// The text box: its width is the wrap width and the alignment frame.
     pub rect: Rect,
+    /// The part of `rect` the widest line covers (by the alignment).
+    pub ink: Rect,
     /// The shaped text.
     pub layout: TextLayout,
+}
+
+/// A scrim behind the text, in pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrimPlacement {
+    /// The area covered.
+    pub rect: Rect,
+    /// Corner radius (box scrims).
+    pub radius: f32,
+    /// Color at full strength.
+    pub color: Color,
+    /// Fade scrims: the gradient runs from full strength at the first point to clear at the second.
+    pub fade: Option<((f32, f32), (f32, f32))>,
 }
 
 /// Everything needed to draw one image.
@@ -123,6 +141,11 @@ pub struct Scene {
     pub neighbors: Vec<ShotPlacement>,
     /// See `neighbors`.
     pub neighbor_texts: Vec<TextPlacement>,
+    /// The scrim behind this screen's text.
+    pub scrim: Option<ScrimPlacement>,
+    /// Problems found while laying out and drawing (low contrast, text that does not fit), worded
+    /// without the size so they can be grouped across sizes.
+    pub notes: Vec<String>,
 }
 
 /// The geometry of a scene without the images and shaped text: cheap to copy and to send between threads.
@@ -141,6 +164,8 @@ pub struct Outline {
     pub others: Vec<(Rect, f32)>,
     /// Text boxes, headline first.
     pub texts: Vec<(TextRole, Rect)>,
+    /// The scene's notes (see [`Scene::notes`]); complete once the scene has been drawn.
+    pub notes: Vec<String>,
 }
 
 impl Scene {
@@ -153,6 +178,7 @@ impl Scene {
             shot: self.shot.as_ref().map(|s| (s.rect, s.rotation)),
             others: self.others.iter().map(|s| (s.rect, s.rotation)).collect(),
             texts: self.texts.iter().map(|t| (t.role, t.rect)).collect(),
+            notes: self.notes.clone(),
         }
     }
 }
@@ -190,6 +216,8 @@ fn text_spec(text: &str, style: &TextStyle, u: f32) -> TextSpec {
         line_height: style.size * u * style.line_height,
         align: style.align,
         color: style.color,
+        accent: style.accent,
+        auto_color: style.auto_color,
     }
 }
 
@@ -257,14 +285,14 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
         _ => ((wf - 2.0 * mx).max(1.0), mx),
     };
 
-    let mut shaped: Vec<(TextRole, TextLayout)> = Vec::new();
+    let mut shaped: Vec<(TextRole, TextAlign, TextLayout)> = Vec::new();
     for (role, loc, st) in [(TextRole::Headline, &screen.headline, &t.headline), (TextRole::Subtitle, &screen.subtitle, &t.subtitle)] {
         if let Some(s) = loc.get(locale, &project.default_locale).filter(|s| !s.trim().is_empty()) {
-            shaped.push((role, text.layout(&text_spec(s, st, tu), text_w)?));
+            shaped.push((role, st.align, text.layout(&text_spec(s, st, tu), text_w)?));
         }
     }
     let gap = if shaped.len() == 2 { tb.gap * tu } else { 0.0 };
-    let text_h: f32 = shaped.iter().map(|(_, l)| l.height).sum::<f32>() + gap;
+    let text_h: f32 = shaped.iter().map(|(_, _, l)| l.height).sum::<f32>() + gap;
     let has_text = !shaped.is_empty();
     let text_h = if has_text { text_h } else { 0.0 };
 
@@ -296,11 +324,19 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
 
     let mut texts = Vec::new();
     let mut y = text_y + tb.offset_y * u;
-    for (role, layout) in shaped {
+    for (role, align, layout) in shaped {
         let h = layout.height;
-        texts.push(TextPlacement { role, rect: Rect { x: text_x + tb.offset_x * u, y, w: text_w, h }, layout });
+        let rect = Rect { x: text_x + tb.offset_x * u, y, w: text_w, h };
+        let iw = layout.ink_width.min(text_w);
+        let ix = match align {
+            TextAlign::Left => rect.x,
+            TextAlign::Center => rect.x + (text_w - iw) / 2.0,
+            TextAlign::Right => rect.right() - iw,
+        };
+        texts.push(TextPlacement { role, rect, ink: Rect { x: ix, y, w: iw, h }, layout });
         y += h + gap;
     }
+    let scrim = tb.scrim.filter(|_| !texts.is_empty()).map(|sc| scrim_placement(&sc, &texts, layout_kind, tb.position, u, wf, hf));
 
     let main = piece(ctx, &style, image)?;
     let mut others = Vec::new();
@@ -340,7 +376,38 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
         span: None,
         neighbors: Vec::new(),
         neighbor_texts: Vec::new(),
+        scrim,
+        notes: Vec::new(),
     })
+}
+
+/// Where a scrim goes for the placed text.
+fn scrim_placement(sc: &Scrim, texts: &[TextPlacement], kind: LayoutKind, position: TextPosition, u: f32, wf: f32, hf: f32) -> ScrimPlacement {
+    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+    for t in texts {
+        x0 = x0.min(t.ink.x);
+        y0 = y0.min(t.ink.y);
+        x1 = x1.max(t.ink.right());
+        y1 = y1.max(t.ink.bottom());
+    }
+    let pad = sc.padding.max(0.0) * u;
+    match sc.kind {
+        ScrimKind::Box => ScrimPlacement {
+            rect: Rect { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2.0 * pad, h: y1 - y0 + 2.0 * pad },
+            radius: sc.radius.max(0.0) * u,
+            color: sc.color,
+            fade: None,
+        },
+        ScrimKind::Fade => {
+            let (rect, from, to) = match (kind, position) {
+                (LayoutKind::Side, TextPosition::Start) => (Rect { x: 0.0, y: 0.0, w: x1 + pad, h: hf }, (x1, 0.0), (x1 + pad, 0.0)),
+                (LayoutKind::Side, TextPosition::End) => (Rect { x: x0 - pad, y: 0.0, w: wf - x0 + pad, h: hf }, (x0, 0.0), (x0 - pad, 0.0)),
+                (_, TextPosition::Start) => (Rect { x: 0.0, y: 0.0, w: wf, h: y1 + pad }, (0.0, y1), (0.0, y1 + pad)),
+                (_, TextPosition::End) => (Rect { x: 0.0, y: y0 - pad, w: wf, h: hf - y0 + pad }, (0.0, y0), (0.0, y0 - pad)),
+            };
+            ScrimPlacement { rect, radius: 0.0, color: sc.color, fade: Some((from, to)) }
+        }
+    }
 }
 
 /// One screenshot of a scene with its frame resolved.

@@ -61,7 +61,8 @@ what makes the effect work; keep the screens in that order when exporting.
 4. The screenshot, clipped to a rounded rectangle, resized with a Lanczos filter to its exact pixel size
    (tilted screenshots are resampled bicubically).
 5. The frame's parts over the screen (camera cutout), or a frame image.
-6. Headline, then subtitle.
+6. The text scrim, if any.
+7. Headline, then subtitle. Auto-colored text picks its color from the pixels drawn so far.
 
 Gradients are evaluated per pixel with an 8x8 ordered dither, so dark or subtle gradients do not show
 banding. The shadow is a Gaussian approximated by three box blurs in integer arithmetic.
@@ -78,6 +79,39 @@ Text is shaped with cosmic-text (kerning, ligatures, line breaking, alignment) a
 - System fonts are never read. Output therefore does not depend on what is installed, and a machine's font
   list never leaks into a render.
 - Long text wraps inside the text block; newlines in a string start new lines.
+
+### Rich text
+
+Headlines and subtitles take a little inline markup, so one word or one line can stand out:
+
+| Markup | Effect |
+|---|---|
+| `**strong**` | Two weight steps heavier (600 becomes 800) |
+| `==accent==` | The style's `accent` color (drawn with the text color's alpha; without `accent`, the text color) |
+| `^^big^^` | 1.35 times the size, with the line height to match |
+
+Marks combine (`^^**Now**^^`) and may span lines, so `^^First line^^\nsecond line` styles a whole line.
+A backslash makes the next `*`, `=`, `^` or `\` literal, and a marker that is never closed is plain text
+(`2 ** 3`). The markup goes to translators as-is in [text exports](localization.md).
+
+### Contrast, auto color and scrims
+
+While drawing, Shotsmith samples the pixels under each line of text (background, screenshots and
+scrim). When the contrast between the text and the worst tenth of them is below 3:1 (the WCAG minimum for
+large text) the render notes it: `shotsmith render` prints a warning per screen and locale listing the
+sizes, the editor's export window lists the notes, and the editor's Problems window shows the notes of
+the preview on screen. Two fixes are built in:
+
+- `auto_color` on a text style draws it white or near-black (`#111418`), whichever stands out more from
+  what is under it, keeping the style's alpha. Accent spans keep their color.
+- `scrim` on the text block draws a shape behind the text: a rounded `box` around the headline and
+  subtitle (`padding` around the text, corner `radius`), or a `fade` band from the canvas edge beside the
+  text, solid up to the far edge of the text and fading out over `padding`. The `color`'s alpha is the
+  strength.
+
+```json
+"text": { "position": "start", "scrim": { "kind": "fade", "color": "#000000a0", "padding": 160 } }
+```
 
 ## Output format
 

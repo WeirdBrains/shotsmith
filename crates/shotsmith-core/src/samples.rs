@@ -104,7 +104,17 @@ impl Canvas<'_> {
     #[allow(clippy::too_many_arguments)]
     fn text(&mut self, t: &str, x: f32, y: f32, size: f32, weight: u16, c: Color, align: TextAlign, max_w: f32) {
         let s = self.s;
-        let spec = TextSpec { text: t.into(), family: None, weight, size: size * s, line_height: size * s * 1.2, align, color: c };
+        let spec = TextSpec {
+            text: t.into(),
+            family: None,
+            weight,
+            size: size * s,
+            line_height: size * s * 1.2,
+            align,
+            color: c,
+            accent: None,
+            auto_color: false,
+        };
         if let Ok(mut l) = self.text.layout(&spec, max_w * s) {
             self.text.draw(&mut l, (x * s).round() as i32, (y * s).round() as i32, &mut self.pm);
         }

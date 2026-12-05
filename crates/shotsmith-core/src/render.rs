@@ -3,12 +3,13 @@
 use std::sync::Arc;
 
 use image::{RgbImage, RgbaImage};
-use tiny_skia::{FillRule, FilterQuality, Paint, Pattern, Pixmap, PixmapPaint, SpreadMode, Transform};
+use tiny_skia::{FillRule, FilterQuality, GradientStop, LinearGradient, Paint, Pattern, Pixmap, PixmapPaint, Point, SpreadMode, Transform};
 
 use crate::assets::Assets;
+use crate::color::Color;
 use crate::error::{Error, Result};
 use crate::frame;
-use crate::layout::{self, Context, Outline, Scene, SceneBackground, ShotPlacement};
+use crate::layout::{self, Context, Outline, Scene, SceneBackground, ScrimPlacement, ShotPlacement, TextRole};
 use crate::project::{FrameKind, ImageFit, Project, Screen};
 use crate::raster::{self, Rect, Span};
 use crate::sizes::SizeSpec;
@@ -44,8 +45,8 @@ impl<'a> Renderer<'a> {
     pub fn preview(&mut self, screen: &Screen, size: &SizeSpec, locale: &str, landscape: bool, scale: f32) -> Result<(RgbImage, Outline)> {
         let (w, h) = preview_dims(size, landscape, scale);
         let mut scene = self.scene_sized(screen, size, w, h, locale)?;
-        let outline = scene.outline();
-        Ok((self.draw(&mut scene)?, outline))
+        let img = self.draw(&mut scene)?;
+        Ok((img, scene.outline()))
     }
 
     /// The font engine, for callers that need to measure text.
@@ -89,6 +90,7 @@ impl<'a> Renderer<'a> {
             }
             for mut t in other.texts {
                 t.rect.x += dx;
+                t.ink.x += dx;
                 if t.rect.x < canvas.w && t.rect.right() > 0.0 {
                     scene.neighbor_texts.push(t);
                 }
@@ -112,11 +114,104 @@ impl<'a> Renderer<'a> {
             draw_shadow(&mut pm, shot)?;
             draw_shot(&mut pm, shot)?;
         }
+        if let Some(sc) = &scene.scrim {
+            draw_scrim(&mut pm, sc);
+        }
+        for t in scene.texts.iter_mut().chain(scene.neighbor_texts.iter_mut()) {
+            if t.layout.auto_color {
+                let c = t.layout.color();
+                let pick = auto_text_color(&under(&pm, t.ink));
+                t.layout.set_color(Color { a: c.a, ..pick });
+            }
+        }
+        for t in &scene.texts {
+            let samples = under(&pm, t.ink);
+            let c = t.layout.color();
+            if low_contrast(c, &samples) {
+                let name = match t.role {
+                    TextRole::Headline => "headline",
+                    TextRole::Subtitle => "subtitle",
+                };
+                scene.notes.push(format!(
+                    "{name}: low contrast against what is under it (below 3:1, the minimum for large text, in places); add a scrim or turn on auto color"
+                ));
+            }
+        }
         for t in scene.texts.iter_mut().chain(scene.neighbor_texts.iter_mut()) {
             self.text.draw(&mut t.layout, t.rect.x.round() as i32, t.rect.y.round() as i32, &mut pm);
         }
         Ok(flatten(&pm))
     }
+}
+
+/// Draws a scrim: a rounded box, or a band fading from full strength to clear.
+fn draw_scrim(pm: &mut Pixmap, sc: &ScrimPlacement) {
+    let c = sc.color;
+    let mut paint = Paint { anti_alias: true, ..Paint::default() };
+    match sc.fade {
+        None => paint.set_color_rgba8(c.r, c.g, c.b, c.a),
+        Some((from, to)) => {
+            let stops = vec![
+                GradientStop::new(0.0, tiny_skia::Color::from_rgba8(c.r, c.g, c.b, c.a)),
+                GradientStop::new(1.0, tiny_skia::Color::from_rgba8(c.r, c.g, c.b, 0)),
+            ];
+            match LinearGradient::new(Point::from_xy(from.0, from.1), Point::from_xy(to.0, to.1), stops, SpreadMode::Pad, Transform::identity()) {
+                Some(shader) => paint.shader = shader,
+                None => paint.set_color_rgba8(c.r, c.g, c.b, c.a),
+            }
+        }
+    }
+    if let Some(path) = raster::rounded_rect_path(sc.rect, sc.radius) {
+        pm.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+    }
+}
+
+/// Opaque colors sampled on a grid of about 24 x 8 points over `r` (clipped to the pixmap).
+fn under(pm: &Pixmap, r: Rect) -> Vec<Color> {
+    let (w, h) = (pm.width() as f32, pm.height() as f32);
+    let (x0, y0, x1, y1) = (r.x.max(0.0), r.y.max(0.0), r.right().min(w), r.bottom().min(h));
+    if x1 <= x0 || y1 <= y0 {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(24 * 8);
+    for j in 0..8 {
+        for i in 0..24 {
+            let x = (x0 + (i as f32 + 0.5) * (x1 - x0) / 24.0) as u32;
+            let y = (y0 + (j as f32 + 0.5) * (y1 - y0) / 8.0) as u32;
+            if let Some(p) = pm.pixel(x.min(pm.width() - 1), y.min(pm.height() - 1)) {
+                let p = p.demultiply();
+                out.push(Color::rgb(p.red(), p.green(), p.blue()));
+            }
+        }
+    }
+    out
+}
+
+/// Near-black used by auto text color.
+pub const AUTO_DARK: Color = Color::rgb(0x11, 0x14, 0x18);
+
+/// White or [`AUTO_DARK`], whichever has the better contrast with most of `samples` (the 20th
+/// percentile of each, so a few bright or dark spots do not decide).
+pub fn auto_text_color(samples: &[Color]) -> Color {
+    let score = |c: Color| percentile(samples.iter().map(|s| c.contrast(*s)).collect(), 0.2);
+    if score(Color::WHITE) >= score(AUTO_DARK) { Color::WHITE } else { AUTO_DARK }
+}
+
+fn percentile(mut v: Vec<f32>, q: f32) -> f32 {
+    if v.is_empty() {
+        return 21.0;
+    }
+    v.sort_by(f32::total_cmp);
+    v[((v.len() - 1) as f32 * q).round() as usize]
+}
+
+/// The minimum contrast for large text (WCAG 2, AA).
+pub const MIN_CONTRAST: f32 = 3.0;
+
+/// True when the contrast over the worst tenth of `samples` is below [`MIN_CONTRAST`].
+fn low_contrast(text: Color, samples: &[Color]) -> bool {
+    let v: Vec<f32> = samples.iter().map(|s| text.over(*s).contrast(*s)).collect();
+    percentile(v, 0.1) < MIN_CONTRAST
 }
 
 /// The bundled font plus the project's fonts, loaded through `assets`.

@@ -100,9 +100,31 @@ pub fn run(
     workers: usize,
     on_done: &(dyn Fn(&Job, &Path) + Sync),
 ) -> Result<Vec<PathBuf>> {
+    run_report(project, base_dir, jobs, out_dir, workers, on_done).map(|r| r.files)
+}
+
+/// What an export wrote and noticed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Report {
+    /// The files written, in job order.
+    pub files: Vec<PathBuf>,
+    /// Problems seen while rendering (see [`crate::layout::Scene::notes`]), one line each:
+    /// `SCREEN (LOCALE): NOTE (SIZES)`, in job order without duplicates.
+    pub notes: Vec<String>,
+}
+
+/// [`run`], also returning the notes made while rendering.
+pub fn run_report(
+    project: &Project,
+    base_dir: &Path,
+    jobs: &[Job],
+    out_dir: &Path,
+    workers: usize,
+    on_done: &(dyn Fn(&Job, &Path) + Sync),
+) -> Result<Report> {
     let assets = Arc::new(Assets::new(base_dir));
     let next = AtomicUsize::new(0);
-    let results: Mutex<Vec<Option<Result<PathBuf>>>> = Mutex::new((0..jobs.len()).map(|_| None).collect());
+    let results: Mutex<Vec<Option<Result<Rendered>>>> = Mutex::new((0..jobs.len()).map(|_| None).collect());
     let workers = workers.clamp(1, jobs.len().max(1));
     std::thread::scope(|scope| {
         for _ in 0..workers {
@@ -122,7 +144,7 @@ pub fn run(
                     let i = next.fetch_add(1, Ordering::SeqCst);
                     let Some(job) = jobs.get(i) else { break };
                     let r = render_job(project, &mut renderer, job, out_dir);
-                    if let Ok(p) = &r {
+                    if let Ok((p, _)) = &r {
                         on_done(job, p);
                     }
                     results.lock().expect("results")[i] = Some(r);
@@ -130,31 +152,54 @@ pub fn run(
             });
         }
     });
-    let mut written = Vec::new();
-    for r in results.into_inner().expect("results") {
+    let mut report = Report::default();
+    // (screen, locale, note) -> sizes, in first-seen order.
+    let mut grouped: Vec<(NoteKey, Vec<&str>)> = Vec::new();
+    for (job, r) in jobs.iter().zip(results.into_inner().expect("results")) {
         match r {
-            Some(Ok(p)) => written.push(p),
+            Some(Ok((p, notes))) => {
+                report.files.push(p);
+                for n in notes {
+                    let key = (job.screen, job.locale.clone(), n);
+                    match grouped.iter_mut().find(|(k, _)| *k == key) {
+                        Some((_, sizes)) => sizes.push(job.size.id),
+                        None => grouped.push((key, vec![job.size.id])),
+                    }
+                }
+            }
             Some(Err(e)) => return Err(e),
             None => return Err(Error::Render("export stopped before every image was rendered".into())),
         }
     }
-    Ok(written)
+    for ((screen, locale, note), mut sizes) in grouped {
+        sizes.dedup();
+        report.notes.push(format!("{} ({locale}): {note} ({})", project.screens[screen].id, sizes.join(", ")));
+    }
+    Ok(report)
 }
 
-fn render_job(project: &Project, renderer: &mut Renderer<'_>, job: &Job, out_dir: &Path) -> Result<PathBuf> {
+/// A written file and the notes made rendering it.
+type Rendered = (PathBuf, Vec<String>);
+
+/// Screen index, locale and note text.
+type NoteKey = (usize, String, String);
+
+fn render_job(project: &Project, renderer: &mut Renderer<'_>, job: &Job, out_dir: &Path) -> Result<Rendered> {
     let screen = &project.screens[job.screen];
-    let img = renderer.render(screen, job.size, &job.locale, job.landscape).map_err(|e| match e {
+    let context = |e: Error| match e {
         Error::Render(m) => Error::Render(format!("{} / {} / {}: {m}", screen.id, job.size.id, job.locale)),
         Error::Asset(m) => Error::Asset(format!("{} / {} / {}: {m}", screen.id, job.size.id, job.locale)),
         other => other,
-    })?;
+    };
+    let mut scene = renderer.scene(screen, job.size, &job.locale, job.landscape).map_err(context)?;
+    let img = renderer.draw(&mut scene).map_err(context)?;
     let bytes = encode_png(&img)?;
     let path = out_dir.join(&job.path);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
     }
     std::fs::write(&path, bytes).map_err(|e| Error::io(&path, e))?;
-    Ok(path)
+    Ok((path, scene.notes))
 }
 
 #[cfg(test)]

@@ -435,6 +435,7 @@ mod tests {
             shot: Some((Rect { x: 300.0, y: 800.0, w: 400.0, h: 800.0 }, 0.0)),
             others: vec![(Rect { x: 600.0, y: 900.0, w: 300.0, h: 600.0 }, 8.0)],
             texts: vec![(TextRole::Headline, Rect { x: 70.0, y: 100.0, w: 860.0, h: 90.0 })],
+            notes: Vec::new(),
         }
     }
 

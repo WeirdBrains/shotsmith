@@ -247,6 +247,7 @@ pub fn status_bar(ed: &mut Editor, ui: &mut Ui) {
                         ui.label(RichText::new(format!("Preview {}\u{d7}{} in {:.0} ms", o.width, o.height, ed.last_render_ms)).weak());
                     }
                     let (e, w) = ed.issue_counts();
+                    let w = w + ed.canvas.outline.as_ref().map_or(0, |o| o.notes.len());
                     let text = match (e, w) {
                         (0, 0) => "No problems".to_string(),
                         _ => format!("{e} error{}, {w} warning{}", if e == 1 { "" } else { "s" }, if w == 1 { "" } else { "s" }),
@@ -307,13 +308,20 @@ pub fn issues_window(ed: &mut Editor, ctx: &egui::Context) {
         .default_pos(ctx.content_rect().center_top() + egui::vec2(0.0, 72.0))
         .default_width(480.0)
         .show(ctx, |ui| {
-            if ed.issues.is_empty() {
+            let notes = ed.canvas.outline.as_ref().map(|o| o.notes.clone()).unwrap_or_default();
+            if ed.issues.is_empty() && notes.is_empty() {
                 ui.label("No problems.");
             }
             egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                 for i in &ed.issues {
                     let c = if i.severity == Severity::Error { ui.visuals().error_fg_color } else { ui.visuals().warn_fg_color };
                     ui.label(RichText::new(i.to_string()).color(c));
+                }
+                if !notes.is_empty() {
+                    ui.label(RichText::new("In this preview").strong());
+                    for n in &notes {
+                        ui.label(RichText::new(n).color(ui.visuals().warn_fg_color));
+                    }
                 }
             });
         });

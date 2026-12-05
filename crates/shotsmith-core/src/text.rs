@@ -35,18 +35,98 @@ pub struct TextSpec {
     pub align: TextAlign,
     /// Color; alpha is honored.
     pub color: Color,
+    /// Color of `==accent==` spans (drawn with `color`'s alpha). `None`: `color`.
+    pub accent: Option<Color>,
+    /// The renderer replaces `color` (keeping its alpha) with white or near-black to match what is under
+    /// the text.
+    pub auto_color: bool,
+}
+
+/// Inline marks of a run of rich text.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Marks {
+    /// `**strong**`: two weight steps heavier.
+    pub strong: bool,
+    /// `==accent==`: the accent color.
+    pub accent: bool,
+    /// `^^big^^`: [`BIG`] times the size.
+    pub big: bool,
+}
+
+/// Size factor of `^^big^^` text.
+pub const BIG: f32 = 1.35;
+
+/// Picks one mark's flag.
+type MarkFlag = fn(&mut Marks) -> &mut bool;
+
+const MARKERS: [(&str, MarkFlag); 3] = [("**", |m| &mut m.strong), ("==", |m| &mut m.accent), ("^^", |m| &mut m.big)];
+
+/// Splits text into runs with their marks. `**strong**`, `==accent==` and `^^big^^` may be combined and
+/// span lines; a backslash makes the next `*`, `=`, `^` or `\` literal; a marker that is never closed is
+/// literal text.
+pub fn parse_markup(text: &str) -> Vec<(String, Marks)> {
+    let mut runs: Vec<(String, Marks)> = Vec::new();
+    let mut marks = Marks::default();
+    let mut cur = String::new();
+    let mut i = 0;
+    let push = |runs: &mut Vec<(String, Marks)>, cur: &mut String, marks: Marks| {
+        if !cur.is_empty() {
+            runs.push((std::mem::take(cur), marks));
+        }
+    };
+    while i < text.len() {
+        let rest = &text[i..];
+        if let Some(next) = rest.strip_prefix('\\').and_then(|r| r.chars().next()).filter(|c| matches!(c, '*' | '=' | '^' | '\\')) {
+            cur.push(next);
+            i += 1 + next.len_utf8();
+            continue;
+        }
+        if let Some((m, flag)) = MARKERS.iter().find(|(m, _)| rest.starts_with(m)) {
+            let on = *flag(&mut marks);
+            if on || rest[m.len()..].contains(m) {
+                push(&mut runs, &mut cur, marks);
+                *flag(&mut marks) = !on;
+                i += m.len();
+                continue;
+            }
+        }
+        let c = rest.chars().next().expect("not at the end");
+        cur.push(c);
+        i += c.len_utf8();
+    }
+    push(&mut runs, &mut cur, marks);
+    runs
+}
+
+/// The text without its markup.
+pub fn plain_text(text: &str) -> String {
+    parse_markup(text).into_iter().map(|(t, _)| t).collect()
 }
 
 /// Shaped text ready to measure and draw.
 pub struct TextLayout {
     buffer: Buffer,
     color: Color,
+    /// See [`TextSpec::auto_color`].
+    pub auto_color: bool,
     /// Width of the widest line in pixels.
     pub ink_width: f32,
     /// Total height in pixels (zero for empty text).
     pub height: f32,
     /// Number of lines after wrapping.
     pub lines: usize,
+}
+
+impl TextLayout {
+    /// The color of text without an accent.
+    pub fn color(&self) -> Color {
+        self.color
+    }
+
+    /// Changes the color of text without an accent; nothing is shaped again.
+    pub fn set_color(&mut self, c: Color) {
+        self.color = c;
+    }
 }
 
 impl std::fmt::Debug for TextLayout {
@@ -107,7 +187,24 @@ impl TextEngine {
             TextAlign::Center => Align::Center,
             TextAlign::Right => Align::Right,
         };
-        buffer.set_text(&spec.text, &attrs, Shaping::Advanced, Some(align));
+        let runs = parse_markup(&spec.text);
+        let strong = Weight((spec.weight + 200).min(900));
+        let accent = spec.accent.map(|c| cosmic_text::Color::rgba(c.r, c.g, c.b, 255));
+        let big = Metrics::new(size * BIG, spec.line_height.max(1.0) * BIG);
+        let spans = runs.iter().map(|(t, m)| {
+            let mut a = attrs.clone();
+            if m.strong {
+                a = a.weight(strong);
+            }
+            if let (true, Some(c)) = (m.accent, accent) {
+                a = a.color(c);
+            }
+            if m.big {
+                a = a.metrics(big);
+            }
+            (t.as_str(), a)
+        });
+        buffer.set_rich_text(spans, &attrs, Shaping::Advanced, Some(align));
         buffer.shape_until_scroll(&mut self.fs, false);
         let mut ink_width = 0f32;
         let mut height = 0f32;
@@ -117,10 +214,11 @@ impl TextEngine {
             height = height.max(run.line_top + run.line_height);
             lines += 1;
         }
-        Ok(TextLayout { buffer, color: spec.color, ink_width, height, lines })
+        Ok(TextLayout { buffer, color: spec.color, auto_color: spec.auto_color, ink_width, height, lines })
     }
 
-    /// Draws a layout with its top-left at `(x, y)`.
+    /// Draws a layout with its top-left at `(x, y)`. Accent spans keep their color; the rest use the
+    /// layout's color (see [`TextLayout::set_color`]).
     pub fn draw(&mut self, layout: &mut TextLayout, x: i32, y: i32, target: &mut Pixmap) {
         let base = layout.color;
         let color = cosmic_text::Color::rgba(base.r, base.g, base.b, 255);
@@ -158,7 +256,66 @@ mod tests {
     use super::*;
 
     fn spec(text: &str, size: f32) -> TextSpec {
-        TextSpec { text: text.into(), family: None, weight: 700, size, line_height: size * 1.2, align: TextAlign::Left, color: Color::WHITE }
+        TextSpec {
+            text: text.into(),
+            family: None,
+            weight: 700,
+            size,
+            line_height: size * 1.2,
+            align: TextAlign::Left,
+            color: Color::WHITE,
+            accent: None,
+            auto_color: false,
+        }
+    }
+
+    #[test]
+    fn markup_splits_runs_and_unclosed_or_escaped_markers_are_text() {
+        let m = |strong, accent, big| Marks { strong, accent, big };
+        assert_eq!(
+            parse_markup("Plan **every** ==day==\n^^**now**^^"),
+            vec![
+                ("Plan ".to_string(), m(false, false, false)),
+                ("every".to_string(), m(true, false, false)),
+                (" ".to_string(), m(false, false, false)),
+                ("day".to_string(), m(false, true, false)),
+                ("\n".to_string(), m(false, false, false)),
+                ("now".to_string(), m(true, false, true)),
+            ]
+        );
+        assert_eq!(parse_markup("2 ** 3 == 8"), vec![("2 ** 3 == 8".to_string(), Marks::default())]);
+        assert_eq!(plain_text("a \\**b\\** c"), "a **b** c");
+        assert_eq!(plain_text("x == y and ==z=="), "x  y and z==", "the first == pairs with the next one");
+        assert_eq!(plain_text("caf\u{e9} ==\u{e9}t\u{e9}=="), "caf\u{e9} \u{e9}t\u{e9}");
+    }
+
+    #[test]
+    fn strong_and_big_spans_are_wider_and_accent_spans_keep_their_color() {
+        let mut e = TextEngine::new(vec![]);
+        let mut s = spec("Hello", 60.0);
+        s.weight = 400;
+        let plain = e.layout(&s, 2000.0).unwrap();
+        s.text = "**Hello**".into();
+        let strong = e.layout(&s, 2000.0).unwrap();
+        s.text = "^^Hello^^".into();
+        let big = e.layout(&s, 2000.0).unwrap();
+        assert!(strong.ink_width > plain.ink_width, "{} {}", strong.ink_width, plain.ink_width);
+        assert!(big.ink_width > plain.ink_width * 1.3 && big.height > plain.height * 1.3);
+        s.text = "HH ==HH==".into();
+        s.accent = Some(Color::rgb(255, 0, 0));
+        let mut l = e.layout(&s, 2000.0).unwrap();
+        l.set_color(Color::rgb(0, 0, 255));
+        let mut pm = Pixmap::new(400, 100).unwrap();
+        pm.fill(tiny_skia::Color::BLACK);
+        e.draw(&mut l, 0, 0, &mut pm);
+        let w = pm.width() as usize;
+        let xs = |f: fn(&tiny_skia::PremultipliedColorU8) -> bool| -> Vec<usize> {
+            pm.pixels().iter().enumerate().filter(|(_, p)| f(p)).map(|(i, _)| i % w).collect()
+        };
+        let blue = xs(|p| p.blue() > 200);
+        let red = xs(|p| p.red() > 200);
+        assert!(blue.len() > 50 && red.len() > 50, "{} {}", blue.len(), red.len());
+        assert!(blue.iter().max() < red.iter().min(), "plain text in the layout color, then the accent");
     }
 
     #[test]

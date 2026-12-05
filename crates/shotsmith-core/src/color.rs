@@ -33,6 +33,28 @@ impl Color {
     pub const BLACK: Color = Color::rgb(0, 0, 0);
     /// White.
     pub const WHITE: Color = Color::rgb(255, 255, 255);
+
+    /// Relative luminance (WCAG 2), 0 for black to 1 for white; alpha is ignored.
+    pub fn luminance(self) -> f32 {
+        let lin = |c: u8| {
+            let c = f32::from(c) / 255.0;
+            if c <= 0.039_28 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * lin(self.r) + 0.7152 * lin(self.g) + 0.0722 * lin(self.b)
+    }
+
+    /// Contrast ratio (WCAG 2) between two opaque colors, 1 to 21.
+    pub fn contrast(self, other: Color) -> f32 {
+        let (a, b) = (self.luminance(), other.luminance());
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    /// This color drawn over the opaque color `under`: the opaque result.
+    pub fn over(self, under: Color) -> Color {
+        let a = u32::from(self.a);
+        let mix = |t: u8, u: u8| ((u32::from(t) * a + u32::from(u) * (255 - a) + 127) / 255) as u8;
+        Color::rgb(mix(self.r, under.r), mix(self.g, under.g), mix(self.b, under.b))
+    }
 }
 
 /// Returned when a color string is not `#rrggbb` or `#rrggbbaa`.
