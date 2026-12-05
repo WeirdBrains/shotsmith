@@ -1,0 +1,152 @@
+# Shotsmith release config for weirdnet-project-helpers (the vendored Rust tool, scripts/weirdnet-release/;
+# never edit it here). docs/RELEASES.md walks through a release.
+#   scripts/weirdnet-release/run --dry-run "Title" ...    # minor bump (the default); --patch for a fix
+# then the `next` steps below.
+helpers = "0.5.1"
+project = "shotsmith"
+branch = "main"
+require_message = true
+tag_message = "{tag}: {title}"
+next = [
+  "gh run watch (the Release workflow on {tag}), then gh run download RUN -D dist/ and flatten dist/*/* into dist/",
+  "Sign each Arch package on the release machine: gpg --detach-sign --local-user KEY dist/*.pkg.tar.zst (docs/RELEASES.md)",
+  "Scan every file in dist/ for private details (strings | grep) before uploading",
+  "scripts/weirdnet-release/run github {version}   # GitHub release with GitHub-named SHA256SUMS",
+  "scripts/weirdnet-release/run assets {version}",
+  "packaging/arch/shotsmith-bin/PKGBUILD: pkgver={pkgver}, _ver={version}, both tarballs' sha256; packaging/nix/release.json; commit and push",
+  "scripts/weirdnet-release/run taur {version} --dry-run, then without --dry-run",
+  "Website: the download page reads the release; check https://shotsmith.weirdbrains.com/download/ links (site/README.md)",
+]
+
+# CARGO_TARGET_DIR is not set here (no host paths in a public repo): export it to a scratch directory
+# outside the checkout before running the release, e.g.
+#   CARGO_TARGET_DIR=<scratch-dir>/cargo-target/shotsmith scripts/weirdnet-release/run ...
+
+[[files]]                       # [workspace.package] version; every crate uses version.workspace
+kind = "cargo-workspace"
+path = "Cargo.toml"
+primary = true
+
+[[files]]                       # the workspace dependency on shotsmith-core (path + version, for crates.io)
+kind = "regex"
+path = "Cargo.toml"
+pattern = '^(shotsmith-core = \{ path = "crates/shotsmith-core", version = ")\d+\.\d+\.\d+(?:-[a-z]+\.\d+)?"'
+replace = '\g<1>{version}"'
+
+[[files]]
+kind = "cargo-lock"
+paths = ["Cargo.lock"]
+
+[[files]]                       # the man pages carry the version in their .TH line
+kind = "regex"
+path = "man/*.1"
+pattern = '^(\.TH .*"\S+ )\d+\.\d+\.\d+(?:-[a-z]+\.\d+)?"'
+replace = '\g<1>{version}"'
+count = 0
+
+[changelog]
+path = "CHANGELOG.md"
+first_message_is_title = true
+
+[checks]
+commands = [
+  "cargo fmt --all --check",
+  "cargo clippy --locked --workspace --all-targets -- -D warnings",
+  "cargo test -q --locked --workspace",
+]
+
+[crates]
+publish = ["crates/shotsmith-core", "crates/shotsmith-cli", "crates/shotsmith-editor"]   # dependency order
+
+[taur]
+org = "WeirdBrains"
+
+[[taur.packages]]
+name = "shotsmith-bin"
+dir = "packaging/arch/shotsmith-bin"
+srcinfo = "committed"
+source_contains = "v{version}"
+
+[github]
+files = [
+  "dist/shotsmith-{version}-x86_64-unknown-linux-gnu.tar.gz", "dist/shotsmith-{version}-x86_64-unknown-linux-gnu.zip",
+  "dist/shotsmith-{version}-aarch64-unknown-linux-gnu.tar.gz", "dist/shotsmith-{version}-aarch64-unknown-linux-gnu.zip",
+  "dist/shotsmith_{debver}-1_amd64.deb", "dist/shotsmith-standalone_{debver}-1_amd64.deb",
+  "dist/shotsmith_{debver}-1_arm64.deb", "dist/shotsmith-standalone_{debver}-1_arm64.deb",
+  "dist/shotsmith-{debver}-1.x86_64.rpm", "dist/shotsmith-standalone-{debver}-1.x86_64.rpm",
+  "dist/shotsmith-{debver}-1.aarch64.rpm", "dist/shotsmith-standalone-{debver}-1.aarch64.rpm",
+  "dist/shotsmith-{pkgver}-1-x86_64.pkg.tar.zst", "dist/shotsmith-standalone-{pkgver}-1-x86_64.pkg.tar.zst",
+  "dist/shotsmith-{pkgver}-1-aarch64.pkg.tar.zst", "dist/shotsmith-standalone-{pkgver}-1-aarch64.pkg.tar.zst",
+  "dist/shotsmith-{pkgver}-1-x86_64.pkg.tar.zst.sig", "dist/shotsmith-standalone-{pkgver}-1-x86_64.pkg.tar.zst.sig",
+  "dist/shotsmith-{pkgver}-1-aarch64.pkg.tar.zst.sig", "dist/shotsmith-standalone-{pkgver}-1-aarch64.pkg.tar.zst.sig",
+  "dist/shotsmith-{version}-aarch64-apple-darwin.zip", "dist/shotsmith-{version}-aarch64-apple-darwin.dmg",
+  "dist/shotsmith-{version}-aarch64-apple-darwin.tar.gz",
+  "dist/shotsmith-{version}-x86_64-pc-windows-msvc.zip", "dist/shotsmith-{version}-aarch64-pc-windows-msvc.zip",
+  "dist/shotsmith-{version}-x86_64-pc-windows-msvc.exe", "dist/shotsmith-{version}-aarch64-pc-windows-msvc.exe",
+  "dist/shotsmith-editor-{version}-x86_64-pc-windows-msvc.exe", "dist/shotsmith-editor-{version}-aarch64-pc-windows-msvc.exe",
+  "dist/shotsmith-{version}-x86_64-pc-windows-msvc.msi", "dist/shotsmith-{version}-aarch64-pc-windows-msvc.msi",
+  "dist/shotsmith-{version}-x86_64-pc-windows-msvc-setup.exe", "dist/shotsmith-{version}-aarch64-pc-windows-msvc-setup.exe",
+  "dist/shotsmith-{version}-x86_64-unknown-freebsd.tar.gz", "dist/shotsmith-{version}-x86_64-unknown-freebsd.pkg",
+  "dist/shotsmith-{version}-aarch64-unknown-freebsd.tar.gz", "dist/shotsmith-{version}-aarch64-unknown-freebsd.pkg",
+  "dist/shotsmith-{version}-x86_64-unknown-openbsd.tar.gz", "dist/shotsmith-{version}-aarch64-unknown-openbsd.tar.gz",
+]
+sums = "SHA256SUMS"
+
+[[platforms]]
+os = "linux"
+arch = ["x86_64", "aarch64"]
+formats = ["tar.gz", "zip", "deb", "rpm", "pkg.tar.zst", "nix"]
+channels = ["github", "taur", "nix"]
+assets = [
+  "shotsmith-{version}-x86_64-unknown-linux-gnu.tar.gz", "shotsmith-{version}-aarch64-unknown-linux-gnu.tar.gz",
+  "shotsmith-{version}-x86_64-unknown-linux-gnu.zip", "shotsmith-{version}-aarch64-unknown-linux-gnu.zip",
+  "shotsmith_{debver}-1_amd64.deb", "shotsmith_{debver}-1_arm64.deb",
+  "shotsmith-standalone_{debver}-1_amd64.deb", "shotsmith-standalone_{debver}-1_arm64.deb",
+  "shotsmith-{debver}-1.x86_64.rpm", "shotsmith-{debver}-1.aarch64.rpm",
+  "shotsmith-standalone-{debver}-1.x86_64.rpm", "shotsmith-standalone-{debver}-1.aarch64.rpm",
+  "shotsmith-{pkgver}-1-x86_64.pkg.tar.zst", "shotsmith-{pkgver}-1-aarch64.pkg.tar.zst",
+  "shotsmith-standalone-{pkgver}-1-x86_64.pkg.tar.zst", "shotsmith-standalone-{pkgver}-1-aarch64.pkg.tar.zst",
+  "shotsmith-{pkgver}-1-x86_64.pkg.tar.zst.sig", "shotsmith-{pkgver}-1-aarch64.pkg.tar.zst.sig",
+  "SHA256SUMS",
+]
+
+[[platforms]]
+os = "macos"
+arch = ["aarch64"]                # Apple Silicon only (AGENTS.md, 2026-11-27)
+formats = ["zip", "dmg", "app", "tar.gz"]
+channels = ["github"]
+assets = ["shotsmith-{version}-aarch64-apple-darwin.zip", "shotsmith-{version}-aarch64-apple-darwin.dmg",
+          "shotsmith-{version}-aarch64-apple-darwin.tar.gz"]
+
+[[platforms]]
+os = "windows"
+arch = ["x86_64", "aarch64"]
+formats = ["zip", "exe", "exe-wix", "msi"]   # exe-wix: the WiX 7 setup.exe bundle around the per-user MSI
+channels = ["github"]
+assets = ["shotsmith-{version}-x86_64-pc-windows-msvc.zip", "shotsmith-{version}-aarch64-pc-windows-msvc.zip",
+          "shotsmith-editor-{version}-x86_64-pc-windows-msvc.exe", "shotsmith-editor-{version}-aarch64-pc-windows-msvc.exe",
+          "shotsmith-{version}-x86_64-pc-windows-msvc.msi", "shotsmith-{version}-aarch64-pc-windows-msvc.msi",
+          "shotsmith-{version}-x86_64-pc-windows-msvc-setup.exe", "shotsmith-{version}-aarch64-pc-windows-msvc-setup.exe"]
+
+[[platforms]]
+os = "freebsd"
+arch = ["x86_64", "aarch64"]
+formats = ["tar.gz", "pkg"]
+channels = ["github"]
+assets = ["shotsmith-{version}-x86_64-unknown-freebsd.tar.gz", "shotsmith-{version}-x86_64-unknown-freebsd.pkg",
+          "shotsmith-{version}-aarch64-unknown-freebsd.tar.gz", "shotsmith-{version}-aarch64-unknown-freebsd.pkg"]
+
+[[platforms]]
+os = "openbsd"
+arch = ["x86_64", "aarch64"]
+formats = ["tar.gz"]
+channels = ["github"]
+assets = ["shotsmith-{version}-x86_64-unknown-openbsd.tar.gz", "shotsmith-{version}-aarch64-unknown-openbsd.tar.gz"]
+
+[[platforms]]
+os = "android"
+opt_out = "a desktop tool for preparing store listings; there is nothing to run on a phone"
+
+[[platforms]]
+os = "ios"
+opt_out = "a desktop tool for preparing store listings; there is nothing to run on a phone"

@@ -14,4 +14,6 @@ for d in brand/png/hicolor/*/apps; do
 done
 ```
 
-The release packages (milestone 5 in [PLAN.md](../../PLAN.md)) install the same files system-wide.
+The release packages install the same files system-wide (deb, rpm and Arch `shotsmith`; the
+`shotsmith-standalone` packages leave them out), and the release tarball's `install.sh` copies them into
+`~/.local` per user. See [docs/RELEASES.md](../../docs/RELEASES.md).

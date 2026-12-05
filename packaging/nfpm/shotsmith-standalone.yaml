@@ -1,0 +1,50 @@
+# nfpm config for the `shotsmith-standalone` package: the same binaries, man pages and completions as `shotsmith`,
+# without the desktop entry and icons (servers, CI, tiling setups that launch by hand).
+# Used by scripts/dist-linux.sh, which sets SHOTSMITH_VERSION, SHOTSMITH_ARCH and SHOTSMITH_BUNDLE.
+name: shotsmith-standalone
+arch: "${SHOTSMITH_ARCH}"
+platform: linux
+version: "${SHOTSMITH_VERSION}"
+version_schema: semver
+release: "1"
+section: graphics
+priority: optional
+maintainer: "Weird Brains LLC <m3talsmith@gmail.com>"
+vendor: "Weird Brains LLC"
+homepage: https://shotsmith.weirdbrains.com
+license: BSD-3-Clause
+description: "Make App Store and Google Play screenshots: command line and editor binaries, without desktop integration."
+provides: [shotsmith]
+conflicts: [shotsmith, shotsmith-bin]
+# The editor loads OpenGL, X11, Wayland and xkbcommon at run time (winit and glutin dlopen them), so they are
+# dependencies even though the binaries don't link them.
+overrides:
+  deb:
+    depends: [libc6, libgcc-s1, "libegl1 | libgl1", libxkbcommon0, libx11-6, libxcursor1, libxrandr2, libxi6, libwayland-client0, libwayland-egl1]
+    recommends: [xdg-desktop-portal]
+  rpm:
+    depends: [glibc, libgcc, libglvnd-egl, libxkbcommon, libX11, libXcursor, libXrandr, libXi, libwayland-client, libwayland-egl]
+  archlinux:
+    depends: [glibc, gcc-libs, libglvnd, libxkbcommon, libx11, libxcursor, libxrandr, libxi, wayland]
+contents:
+  - src: "${SHOTSMITH_BUNDLE}/bin/shotsmith"
+    dst: /usr/bin/shotsmith
+    file_info: {mode: 0755}
+  - src: "${SHOTSMITH_BUNDLE}/bin/shotsmith-editor"
+    dst: /usr/bin/shotsmith-editor
+    file_info: {mode: 0755}
+  - src: "${SHOTSMITH_BUNDLE}/share/man/man1"
+    dst: /usr/share/man/man1
+    type: tree
+  - src: "${SHOTSMITH_BUNDLE}/share/bash-completion/completions/shotsmith"
+    dst: /usr/share/bash-completion/completions/shotsmith
+  - src: "${SHOTSMITH_BUNDLE}/share/zsh/site-functions/_shotsmith"
+    dst: /usr/share/zsh/site-functions/_shotsmith
+  - src: "${SHOTSMITH_BUNDLE}/share/fish/vendor_completions.d/shotsmith.fish"
+    dst: /usr/share/fish/vendor_completions.d/shotsmith.fish
+  - src: "${SHOTSMITH_BUNDLE}/LICENSE"
+    dst: /usr/share/licenses/shotsmith-standalone/LICENSE
+  - src: "${SHOTSMITH_BUNDLE}/Inter-OFL.txt"
+    dst: /usr/share/licenses/shotsmith-standalone/Inter-OFL.txt
+  - src: "${SHOTSMITH_BUNDLE}/README.md"
+    dst: /usr/share/doc/shotsmith-standalone/README.md

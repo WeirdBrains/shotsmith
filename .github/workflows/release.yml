@@ -1,0 +1,319 @@
+# Release builds for every platform Shotsmith ships (docs/RELEASES.md). Runs on v* tags and by hand. It only
+# builds, smoke-tests and uploads workflow artifacts; the GitHub release itself is made afterwards with
+# `scripts/weirdnet-release/run github VERSION` from the downloaded artifacts, after the Arch packages are
+# gpg-signed on the release machine. All jobs run on GitHub-hosted runners. Nothing is code-signed (macOS
+# apps are ad-hoc signed); release files are minisign-signed when MINISIGN_SECRET_KEY is set.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            scripts/weirdnet-release
+      - run: scripts/weirdnet-release/run validate
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test -q --locked --workspace
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-22.04, nfpm: x86_64, nfpm_sha: 2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7 }
+          - { arch: aarch64, runner: ubuntu-22.04-arm, nfpm: arm64, nfpm_sha: d4eee71839e92c68cbd3b101640bad32d2856fc551acae0635be9118e48c9d9c }
+    # Ubuntu 22.04 (glibc 2.35), so the binaries also run on Debian 12 and other older distributions.
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-linux-${{ matrix.arch }}
+      - name: Packaging tools and a pinned nfpm 2.49.0
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zip gettext-base
+          curl -fsSLo nfpm.tar.gz "https://github.com/goreleaser/nfpm/releases/download/v2.49.0/nfpm_2.49.0_Linux_${{ matrix.nfpm }}.tar.gz"
+          echo "${{ matrix.nfpm_sha }}  nfpm.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/nfpm" && tar -C "$RUNNER_TEMP/nfpm" -xzf nfpm.tar.gz nfpm && rm nfpm.tar.gz
+          echo "$RUNNER_TEMP/nfpm" >> "$GITHUB_PATH"
+      - run: scripts/dist-linux.sh
+      - name: Check the archives, the binaries and that no runner path is in them
+        run: |
+          ldd target/release/shotsmith target/release/shotsmith-editor
+          for b in shotsmith shotsmith-editor; do
+            if strings -a "target/release/$b" | grep -E "$GITHUB_WORKSPACE|/home/runner" | sort -u | head -5 | grep .; then
+              echo "::error::a runner path is in $b"; exit 1
+            fi
+          done
+          tar -tzf dist/shotsmith-*-unknown-linux-gnu.tar.gz
+          for f in bin/shotsmith bin/shotsmith-editor share/applications/shotsmith-editor.desktop \
+                   share/icons/hicolor/256x256/apps/shotsmith.png share/man/man1/shotsmith.1 \
+                   share/bash-completion/completions/shotsmith share/zsh/site-functions/_shotsmith install.sh; do
+            tar -tzf dist/shotsmith-*-unknown-linux-gnu.tar.gz | grep -q "/$f$" || { echo "::error::$f is not in the tarball"; exit 1; }
+          done
+      - name: The tarball's per-user install works and the binaries start
+        run: |
+          d=$(mktemp -d) && tar -C "$d" -xzf dist/shotsmith-*-unknown-linux-gnu.tar.gz
+          PREFIX="$d/prefix" "$d"/shotsmith-*/install.sh
+          "$d/prefix/bin/shotsmith" --version
+          "$d/prefix/bin/shotsmith-editor" --version
+          "$d/prefix/bin/shotsmith" new "$d/demo" && "$d/prefix/bin/shotsmith" render "$d/demo" --out "$d/out" --quiet
+          "$d/prefix/bin/shotsmith" check "$d/out"
+      - name: Install, start and remove the deb packages
+        run: |
+          for f in dist/*.deb; do dpkg-deb -I "$f" >/dev/null; dpkg-deb -c "$f"; done
+          sudo apt-get install -y ./dist/shotsmith_*.deb
+          shotsmith --version && shotsmith-editor --version
+          test -f /usr/share/applications/shotsmith-editor.desktop && test -f /usr/share/man/man1/shotsmith-render.1
+          sudo apt-get remove -y shotsmith
+          sudo apt-get install -y ./dist/shotsmith-standalone_*.deb
+          shotsmith --version && test ! -e /usr/share/applications/shotsmith-editor.desktop
+          sudo apt-get remove -y shotsmith-standalone
+      - name: Install and start the rpm packages (Fedora container)
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" fedora:43 sh -euxc '
+            dnf install -y /dist/shotsmith-[0-9]*.rpm
+            shotsmith --version && shotsmith-editor --version
+            test -f /usr/share/applications/shotsmith-editor.desktop
+            dnf remove -y shotsmith
+            dnf install -y /dist/shotsmith-standalone-*.rpm
+            shotsmith --version'
+      - name: Install and start the Arch packages (Arch Linux container, x86_64 only)
+        if: matrix.arch == 'x86_64'
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" archlinux:latest sh -euxc '
+            pacman -Sy --noconfirm >/dev/null
+            pacman -U --noconfirm /dist/shotsmith-[0-9]*-x86_64.pkg.tar.zst
+            shotsmith --version && shotsmith-editor --version
+            pacman -R --noconfirm shotsmith
+            pacman -U --noconfirm /dist/shotsmith-standalone-*-x86_64.pkg.tar.zst
+            shotsmith --version'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shotsmith-linux-${{ matrix.arch }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.deb
+            dist/*.rpm
+            dist/*.pkg.tar.zst
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-macos
+      - run: scripts/dist-macos.sh
+      - name: No runner path is in the binaries
+        run: |
+          for b in shotsmith shotsmith-editor; do
+            if strings -a "target/aarch64-apple-darwin/release/$b" | grep -E '/Users/runner|/private/var/folders' | sort -u | head -5 | grep .; then
+              echo "::error::a runner path is in $b"; exit 1
+            fi
+          done
+      - name: The app and the binaries start
+        run: |
+          d=$(mktemp -d)
+          ditto -x -k dist/shotsmith-*-aarch64-apple-darwin.zip "$d"
+          codesign --verify --verbose "$d/Shotsmith.app"
+          "$d/Shotsmith.app/Contents/MacOS/shotsmith-editor" --version
+          "$d/Shotsmith.app/Contents/MacOS/shotsmith" --version
+          tar -C "$d" -xzf dist/shotsmith-*-aarch64-apple-darwin.tar.gz
+          "$d"/shotsmith-*-aarch64-apple-darwin/bin/shotsmith --version
+          "$d"/shotsmith-*-aarch64-apple-darwin/bin/shotsmith new "$d/demo"
+          "$d"/shotsmith-*-aarch64-apple-darwin/bin/shotsmith render "$d/demo" --out "$d/out" --quiet
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shotsmith-macos-aarch64
+          path: |
+            dist/*.zip
+            dist/*.dmg
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: windows-2022 }
+          - { arch: aarch64, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-windows-${{ matrix.arch }}
+      # WiX 7 is used under the Open Source Maintenance Fee EULA v1.1, accepted on 2026-11-12
+      # (docs/RELEASES.md); every wix command passes -acceptEula wix7. The CLI MSI is pinned by hash.
+      - name: Install pinned WiX 7.0.1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $msi = Join-Path $env:RUNNER_TEMP "wix-cli-x64.msi"
+          Invoke-WebRequest -Uri "https://github.com/wixtoolset/wix/releases/download/v7.0.1/wix-cli-x64.msi" -OutFile $msi
+          $actual = (Get-FileHash -Algorithm SHA256 -Path $msi).Hash.ToLowerInvariant()
+          if ($actual -ne "93673c89ab33b1fd3f07ad5e609b7cae694bd716b2914259b61a41c02303b64c") { throw "WiX MSI hash mismatch: $actual" }
+          $p = Start-Process msiexec.exe -ArgumentList @("/i", "`"$msi`"", "/qn", "/norestart") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "WiX install failed: $($p.ExitCode)" }
+          $bin = "C:\Program Files\WiX Toolset v7.0\bin"
+          & (Join-Path $bin "wix.exe") extension add -acceptEula wix7 -g WixToolset.UI.wixext/7.0.1 WixToolset.BootstrapperApplications.wixext/7.0.1
+          if ($LASTEXITCODE -ne 0) { throw "wix extension add failed: $LASTEXITCODE" }
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
+      - name: exe, zip, msi and setup.exe
+        shell: pwsh
+        run: ./scripts/dist-windows.ps1
+      - name: The exes start, and no runner path is in them
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $runner = @([regex]::Escape($env:GITHUB_WORKSPACE), [regex]::Escape($env:USERPROFILE), "runneradmin") -join "|"
+          foreach ($exe in Get-ChildItem dist\shotsmith*.exe | Where-Object { $_.Name -notlike "*-setup.exe" }) {
+            $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe.FullName))
+            $hits = [regex]::Matches($text, "[ -~]*(?:$runner)[ -~]*", "IgnoreCase") | ForEach-Object { $_.Value } | Sort-Object -Unique
+            if ($hits) { $hits | Select-Object -First 20 | ForEach-Object { Write-Host $_ }; throw "a runner path is in $($exe.Name)" }
+            $v = & $exe.FullName --version | Out-String
+            if ($LASTEXITCODE -ne 0 -or $v -notmatch "\d+\.\d+\.\d+") { throw "$($exe.Name) --version failed: $v" }
+            Write-Host "$($exe.Name): $v"
+          }
+      - name: Install the MSI per user, start, uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $msi = (Get-ChildItem dist\*.msi | Select-Object -First 1).FullName
+          $p = Start-Process msiexec -ArgumentList "/i `"$msi`" /qn /l*v msi-install.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content msi-install.log -Tail 50; throw "install failed: $($p.ExitCode)" }
+          $dir = Join-Path $env:LOCALAPPDATA "Programs\Shotsmith"
+          foreach ($f in "shotsmith.exe", "shotsmith-editor.exe", "LICENSE.txt", "_shotsmith.ps1") {
+            if (!(Test-Path (Join-Path $dir $f))) { throw "$f not installed in $dir" }
+          }
+          & (Join-Path $dir "shotsmith.exe") --version
+          if ($LASTEXITCODE -ne 0) { throw "shotsmith --version failed" }
+          $p = Start-Process msiexec -ArgumentList "/x `"$msi`" /qn" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "uninstall failed: $($p.ExitCode)" }
+          if (Test-Path (Join-Path $dir "shotsmith.exe")) { throw "shotsmith.exe left behind" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shotsmith-windows-${{ matrix.arch }}
+          path: |
+            dist/*.exe
+            dist/*.zip
+            dist/*.msi
+          if-no-files-found: error
+
+  # The BSDs build natively in a VM (cross-platform-actions). FreeBSD x86_64 uses rustup; the other three
+  # use the system's Rust package (no rustup host toolchain there). The command line ships on every BSD;
+  # the editor where SHOTSMITH_EDITOR=1 builds (docs/RELEASES.md).
+  bsd:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: freebsd, version: "14.3", arch: x86-64, triple: x86_64-unknown-freebsd, runner: ubuntu-24.04, editor: "1" }
+          - { os: freebsd, version: "14.3", arch: arm64, triple: aarch64-unknown-freebsd, runner: ubuntu-24.04-arm, editor: "0" }
+          - { os: openbsd, version: "7.8", arch: x86-64, triple: x86_64-unknown-openbsd, runner: ubuntu-24.04, editor: "0" }
+          - { os: openbsd, version: "7.8", arch: arm64, triple: aarch64-unknown-openbsd, runner: ubuntu-24.04-arm, editor: "0" }
+    name: bsd (${{ matrix.triple }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+      - uses: cross-platform-actions/action@v1.8.0
+        env:
+          SHOTSMITH_EDITOR: ${{ matrix.editor }}
+        with:
+          operating_system: ${{ matrix.os }}
+          version: ${{ matrix.version }}
+          architecture: ${{ matrix.arch }}
+          memory: 8G
+          cpu_count: 4
+          environment_variables: SHOTSMITH_EDITOR
+          run: |
+            set -eux
+            case "$(uname -s)-$(uname -m)" in
+              FreeBSD-amd64)
+                sudo pkg install -y bash ca_root_nss curl
+                curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+                . "$HOME/.cargo/env" ;;
+              FreeBSD-*) sudo pkg install -y bash rust ;;
+              OpenBSD-*) sudo pkg_add bash rust ;;
+            esac
+            rustc --version
+            bash scripts/dist-bsd.sh
+            mkdir -p "$HOME/t" && tar -C "$HOME/t" -xzf dist/shotsmith-*-${{ matrix.triple }}.tar.gz
+            "$HOME"/t/shotsmith-*/bin/shotsmith --version
+            "$HOME"/t/shotsmith-*/bin/shotsmith new "$HOME/demo"
+            "$HOME"/t/shotsmith-*/bin/shotsmith render "$HOME/demo" --out "$HOME/out" --quiet
+            if [ -f "$HOME"/t/shotsmith-*/bin/shotsmith-editor ]; then "$HOME"/t/shotsmith-*/bin/shotsmith-editor --version; fi
+            if ls dist/*.pkg >/dev/null 2>&1; then
+              sudo pkg add dist/shotsmith-*.pkg && /usr/local/bin/shotsmith --version && sudo pkg delete -y shotsmith
+            fi
+            rm -rf target
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shotsmith-${{ matrix.triple }}
+          path: |
+            dist/*.tar.gz
+            dist/*.pkg
+          if-no-files-found: error
+
+  minisign:
+    # Signs every release file with minisign when MINISIGN_SECRET_KEY (and MINISIGN_PASSWORD) are set;
+    # without them it skips with a notice instead of failing the release.
+    needs: [linux, macos, windows, bsd]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    env:
+      MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+      MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+    steps:
+      - name: Skip without a signing key
+        if: env.MINISIGN_SECRET_KEY == ''
+        run: echo "::notice::MINISIGN_SECRET_KEY is not set, so release files are not minisign-signed."
+      - uses: actions/download-artifact@v4
+        if: env.MINISIGN_SECRET_KEY != ''
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Sign
+        if: env.MINISIGN_SECRET_KEY != ''
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q minisign
+          umask 077
+          printf '%s\n' "$MINISIGN_SECRET_KEY" > "$RUNNER_TEMP/minisign.key"
+          for f in dist/*; do printf '%s\n' "$MINISIGN_PASSWORD" | minisign -S -s "$RUNNER_TEMP/minisign.key" -m "$f" > /dev/null; done
+          rm -f "$RUNNER_TEMP/minisign.key"
+      - uses: actions/upload-artifact@v4
+        if: env.MINISIGN_SECRET_KEY != ''
+        with:
+          name: shotsmith-minisign
+          path: dist/*.minisig

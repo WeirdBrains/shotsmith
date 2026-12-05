@@ -1,0 +1,34 @@
+# Maintainer: Weird Brains LLC <m3talsmith@gmail.com>
+# Binary package: installs the prebuilt command line and editor from the GitHub release
+# (shotsmith-<ver>-<arch>-unknown-linux-gnu.tar.gz from scripts/dist-linux.sh). No Rust needed.
+pkgname=shotsmith-bin
+pkgver=0.1.0
+_ver=0.1.0
+pkgrel=1
+pkgdesc="Make App Store and Google Play screenshots: command line and desktop editor, prebuilt"
+arch=('x86_64' 'aarch64')
+url="https://shotsmith.weirdbrains.com"
+_repo="https://github.com/WeirdBrains/shotsmith"
+license=('BSD-3-Clause')
+depends=('glibc' 'gcc-libs' 'libglvnd' 'libxkbcommon' 'libx11' 'libxcursor' 'libxrandr' 'libxi' 'wayland'
+         'hicolor-icon-theme')
+optdepends=('xdg-desktop-portal: native file dialogs in the editor')
+provides=('shotsmith')
+conflicts=('shotsmith' 'shotsmith-standalone')
+options=('!strip' '!debug')
+source_x86_64=("$_repo/releases/download/v$_ver/shotsmith-$_ver-x86_64-unknown-linux-gnu.tar.gz")
+source_aarch64=("$_repo/releases/download/v$_ver/shotsmith-$_ver-aarch64-unknown-linux-gnu.tar.gz")
+# From the release's SHA256SUMS.
+sha256sums_x86_64=('0000000000000000000000000000000000000000000000000000000000000000')
+sha256sums_aarch64=('0000000000000000000000000000000000000000000000000000000000000000')
+
+package() {
+  local bundle="$srcdir/shotsmith-$_ver-$CARCH-unknown-linux-gnu"
+  test -x "$bundle/bin/shotsmith"
+  install -Dm755 "$bundle/bin/shotsmith" "$pkgdir/usr/bin/shotsmith"
+  install -Dm755 "$bundle/bin/shotsmith-editor" "$pkgdir/usr/bin/shotsmith-editor"
+  cp -a "$bundle/share" "$pkgdir/usr/"
+  install -Dm644 "$bundle/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$bundle/Inter-OFL.txt" "$pkgdir/usr/share/licenses/$pkgname/Inter-OFL.txt"
+  install -Dm644 "$bundle/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

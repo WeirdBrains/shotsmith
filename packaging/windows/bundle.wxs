@@ -1,0 +1,14 @@
+<!-- Shotsmith's setup .exe (a WiX 7 Burn bundle) around the per-user MSI (shotsmith.wxs). Built by
+     scripts/dist-windows.ps1 with -ext WixToolset.BootstrapperApplications.wixext. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal">
+  <Bundle Name="Shotsmith" Manufacturer="Weird Brains LLC" Version="$(var.ProductVersion)"
+          UpgradeCode="24abe459-2633-4119-8084-d8617fabae2c" IconSourceFile="$(var.Source)\shotsmith.ico"
+          AboutUrl="https://shotsmith.weirdbrains.com">
+    <BootstrapperApplication>
+      <bal:WixStandardBootstrapperApplication LicenseFile="$(var.LicenseRtf)" Theme="rtfLicense" />
+    </BootstrapperApplication>
+    <Chain>
+      <MsiPackage SourceFile="$(var.Msi)" />
+    </Chain>
+  </Bundle>
+</Wix>

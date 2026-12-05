@@ -13,6 +13,7 @@ const _guides = [
   ('Rendering', 'docs/rendering.md', 'Layout, backgrounds, screenshot styling, text, fonts and determinism.'),
   ('Localization', 'docs/localization.md', 'Locales, translator files, right-to-left text and fonts for every script.'),
   ('Export', 'docs/export.md', 'Output folders, the fastlane layout and the store checks.'),
+  ('Releases', 'docs/RELEASES.md', 'What each release ships for every platform, signing, and how a release is cut.'),
 ];
 
 const _commands = [
@@ -21,13 +22,22 @@ const _commands = [
   ('shotsmith validate PROJECT', 'Report errors and warnings; --strict for CI.', 'shotsmith-validate.1'),
   ('shotsmith check [DIR]', 'Check rendered images against the store limits.', 'shotsmith-check.1'),
   ('shotsmith sizes', 'Print the size catalog with its sources; --json for scripts.', 'shotsmith-sizes.1'),
-  ('shotsmith export-text PROJECT', 'Write every string for translators as CSV or JSON.', 'shotsmith-export-text.1'),
+  (
+    'shotsmith export-text PROJECT',
+    'Write every string for translators as CSV, JSON or Apple .strings.',
+    'shotsmith-export-text.1',
+  ),
   ('shotsmith import-text PROJECT FILE', 'Read translations back into the project.', 'shotsmith-import-text.1'),
   ('shotsmith fonts [PROJECT]', 'List the recommended font packs and what a project needs.', 'shotsmith-fonts.1'),
   (
     'shotsmith add-font PROJECT PACK...',
     'Download font packs with pinned checksums and licenses.',
     'shotsmith-add-font.1',
+  ),
+  (
+    'shotsmith completions SHELL',
+    'Print the bash, zsh, fish, elvish or PowerShell completion script.',
+    'shotsmith-completions.1',
   ),
   ('shotsmith-editor [PROJECT]', 'Open the desktop editor.', 'shotsmith-editor.1'),
 ];

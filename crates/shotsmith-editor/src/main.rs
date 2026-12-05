@@ -1,4 +1,6 @@
 //! `shotsmith-editor`: the Shotsmith desktop editor.
+// No console window behind the editor on Windows (release builds; `--version` still prints when redirected).
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 use std::process::ExitCode;
 

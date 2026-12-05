@@ -1,0 +1,63 @@
+<!-- Shotsmith's per-user Windows installer (WiX Toolset 7): shotsmith-editor.exe and shotsmith.exe in
+     %LOCALAPPDATA%\Programs\Shotsmith, the folder on the user's PATH so `shotsmith` runs in any terminal, a
+     Start menu shortcut for the editor, upgrades in place, no admin rights needed. Built by
+     scripts/dist-windows.ps1 (wix build -acceptEula wix7 ... -d Source=DIR -d ProductVersion=X.Y.Z -d LicenseRtf=FILE). -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="Shotsmith" Manufacturer="Weird Brains LLC" Version="$(var.ProductVersion)"
+           UpgradeCode="63d8ca1f-f564-426d-9f40-7dd4f3ec39d0" Scope="perUser" Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer Shotsmith is already installed." AllowSameVersionUpgrades="yes" />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="ShotsmithIcon" SourceFile="$(var.Source)\shotsmith.ico" />
+    <Property Id="ARPPRODUCTICON" Value="ShotsmithIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://shotsmith.weirdbrains.com" />
+    <ui:WixUI Id="WixUI_Minimal" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Shotsmith">
+          <!-- Per-user components key on an HKCU value (ICE38), remove their folders (ICE64) and so need
+               fixed GUIDs (WIX0230). Never change a GUID once released. -->
+          <Component Id="EditorExe" Guid="60e82368-819c-44f9-af1a-a123c41749f7">
+            <File Id="EditorExeFile" Source="$(var.Source)\shotsmith-editor.exe" />
+            <RegistryValue Root="HKCU" Key="Software\Weird Brains\Shotsmith" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+            <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+            <RemoveFolder Id="RemoveUserProgramsFolder" Directory="UserProgramsFolder" On="uninstall" />
+          </Component>
+          <Component Id="CliExe" Guid="7c3e60b9-70ef-4297-b5ee-091226add86d">
+            <File Id="CliExeFile" Source="$(var.Source)\shotsmith.exe" />
+            <Environment Id="ShotsmithPath" Name="PATH" Value="[INSTALLFOLDER]" Permanent="no" Part="last" Action="set" System="no" />
+            <RegistryValue Root="HKCU" Key="Software\Weird Brains\Shotsmith" Name="Cli" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+          <Component Id="Docs" Guid="09c44ad9-0886-41bf-81a8-e092a36a092a">
+            <File Id="LicenseFile" Source="$(var.Source)\LICENSE.txt" />
+            <File Id="InterLicenseFile" Source="$(var.Source)\Inter-OFL.txt" />
+            <File Id="ReadmeFile" Source="$(var.Source)\README.md" />
+            <File Id="CompletionFile" Source="$(var.Source)\_shotsmith.ps1" />
+            <RegistryValue Root="HKCU" Key="Software\Weird Brains\Shotsmith" Name="Docs" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+          <Component Id="IconFile" Guid="b9fe30e6-d7f0-47ae-aca0-b9e38556f88b">
+            <File Id="IcoFile" Source="$(var.Source)\shotsmith.ico" />
+            <RegistryValue Root="HKCU" Key="Software\Weird Brains\Shotsmith" Name="Icon" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="939bc469-8295-4048-805d-b9f911f0c3fd">
+        <Shortcut Id="EditorStartMenu" Name="Shotsmith" Description="Make App Store and Google Play screenshots"
+                  Target="[INSTALLFOLDER]shotsmith-editor.exe" WorkingDirectory="INSTALLFOLDER" Icon="ShotsmithIcon" />
+        <RegistryValue Root="HKCU" Key="Software\Weird Brains\Shotsmith" Name="Shortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Shotsmith">
+      <ComponentRef Id="EditorExe" />
+      <ComponentRef Id="CliExe" />
+      <ComponentRef Id="Docs" />
+      <ComponentRef Id="IconFile" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+  </Package>
+</Wix>
