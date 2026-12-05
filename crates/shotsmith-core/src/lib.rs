@@ -16,6 +16,7 @@ pub mod render;
 pub mod samples;
 pub mod scaffold;
 pub mod sizes;
+pub mod strings;
 pub mod text;
 
 pub use assets::Assets;

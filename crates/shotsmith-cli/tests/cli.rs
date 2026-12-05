@@ -215,3 +215,33 @@ fn the_committed_example_validates_and_matches_what_new_creates() {
         );
     }
 }
+
+#[test]
+fn text_exports_and_imports_for_translators() {
+    let t = tempfile::tempdir().unwrap();
+    let p = new_project(t.path());
+    let o = shotsmith(&["export-text", &p]);
+    assert!(o.status.success(), "{}", s(&o.stderr));
+    assert!(s(&o.stdout).starts_with("key,en,de\ntoday.headline,Your day at a glance,Dein Tag auf einen Blick\n"), "{}", s(&o.stdout));
+    let fr = t.path().join("fr.json");
+    let o = shotsmith(&["export-text", &p, "--locale", "en", "--out", fr.to_str().unwrap()]);
+    assert!(o.status.success(), "{}", s(&o.stderr));
+    let flat: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&fr).unwrap()).unwrap();
+    assert_eq!(flat["today.headline"], "Your day at a glance");
+    std::fs::write(&fr, r#"{"today.headline": "Votre journée", "gone.headline": "x"}"#).unwrap();
+    let dry = shotsmith(&["import-text", &p, fr.to_str().unwrap(), "--locale", "fr", "--dry-run"]);
+    assert!(dry.status.success(), "{}", s(&dry.stderr));
+    assert!(s(&dry.stdout).contains("would change 1 strings"), "{}", s(&dry.stdout));
+    assert!(s(&dry.stderr).contains("gone.headline: no such string"), "{}", s(&dry.stderr));
+    assert!(!std::fs::read_to_string(Path::new(&p).join("shotsmith.json")).unwrap().contains("Votre"));
+    let o = shotsmith(&["import-text", &p, fr.to_str().unwrap(), "--locale", "fr"]);
+    assert!(o.status.success(), "{}", s(&o.stderr));
+    assert!(s(&o.stdout).contains("added locale fr"));
+    assert!(s(&o.stderr).contains("fr: 7 strings still untranslated"), "{}", s(&o.stderr));
+    let missing = shotsmith(&["export-text", &p, "--locale", "fr", "--missing"]);
+    assert!(!s(&missing.stdout).contains("today.headline"));
+    assert!(s(&missing.stdout).contains("today.subtitle"));
+    let bad = shotsmith(&["import-text", &p, fr.to_str().unwrap()]);
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(s(&bad.stderr).contains("say which locale"), "{}", s(&bad.stderr));
+}

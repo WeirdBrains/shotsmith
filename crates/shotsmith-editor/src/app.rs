@@ -141,6 +141,8 @@ pub struct Editor {
     pub last_render_ms: f32,
     /// The window for placing a frame image's screen area.
     pub frame_window: crate::frame_window::FrameWindow,
+    /// The translations window.
+    pub text_window: crate::text_window::TextWindow,
     /// Stamp of the project's asset files (see [`shotsmith_core::assets::stamp`]); part of every render key,
     /// so a screenshot, frame or font edited in another program shows up without reopening the project.
     pub files: u64,
@@ -192,6 +194,7 @@ impl Editor {
             new_locale: String::new(),
             last_render_ms: 0.0,
             frame_window: Default::default(),
+            text_window: Default::default(),
             files: 0,
             files_checked: None,
         }
@@ -289,6 +292,7 @@ impl Editor {
         self.families_for = None;
         self.files_checked = None;
         self.frame_window = Default::default();
+        self.text_window.open = false;
         self.export = ExportDialog::with_inline(self.export.inline);
         self.say(format!("Opened {}", short_name(&file)));
     }
@@ -516,6 +520,7 @@ impl Editor {
         crate::panels::modals(self, &ctx);
         crate::export_dialog::window(self, &ctx);
         crate::frame_window::window(self, &ctx);
+        crate::text_window::window(self, &ctx);
         crate::panels::issues_window(self, &ctx);
 
         self.clamp();

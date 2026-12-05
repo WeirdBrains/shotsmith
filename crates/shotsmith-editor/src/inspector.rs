@@ -24,6 +24,8 @@ enum Ask {
     FrameWindow,
     /// A group screenshot: replace entry `Some(k)` or add one.
     GroupShot(Option<usize>),
+    /// Open the translations window.
+    Translations,
 }
 
 /// Draws the inspector.
@@ -105,6 +107,7 @@ fn answer(ed: &mut Editor, a: Ask) {
             }
         }
         Ask::FrameWindow => ed.frame_window.open = true,
+        Ask::Translations => ed.text_window.open = true,
         Ask::GroupShot(k) => {
             let files = ed.dialogs.pick_images("Choose a screenshot for the group", start.as_deref(), false);
             if let Some(rel) = files.first().and_then(|f| ed.import_image(f)) {
@@ -650,6 +653,9 @@ fn project(ui: &mut Ui, p: &mut Project, new_locale: &mut String, asks: &mut Vec
             new_locale.clear();
         }
     });
+    if ui.button("Translations\u{2026}").clicked() {
+        asks.push(Ask::Translations);
+    }
     ui.label(egui::RichText::new("Fonts").strong());
     let mut remove = None;
     for (k, f) in p.fonts.iter().enumerate() {

@@ -1,0 +1,48 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH shotsmith-export-text 1  "shotsmith-export-text 0.1.0" 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH NAME
+shotsmith\-export\-text \- Write the project\*(Aqs text to a CSV or JSON file for translators
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH SYNOPSIS
+\fBshotsmith\-export\-text\fR [\fB\-o\fR|\fB\-\-out\fR] [\fB\-f\fR|\fB\-\-format\fR] [\fB\-l\fR|\fB\-\-locale\fR] [\fB\-\-missing\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIPROJECT\fR> 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH DESCRIPTION
+Writes every headline and subtitle of the project to a file for translators, keyed SCREEN.FIELD (today.headline). CSV has a header row (key, then the default locale and every other locale) and one row per string. JSON maps each key to an object of locale to text; with \-\-locale it maps each key straight to that locale\*(Aqs text, the flat shape most translation tools read. The format follows the file extension, or \-\-format. Without \-\-out the text goes to standard output.
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH OPTIONS
+.TP
+\fB\-o\fR, \fB\-\-out\fR \fI<FILE>\fR
+File to write. Default: standard output
+.TP
+\fB\-f\fR, \fB\-\-format\fR \fI<FORMAT>\fR
+csv or json. Default: from the \-\-out extension, else csv
+.TP
+\fB\-l\fR, \fB\-\-locale\fR \fI<LOCALE>\fR
+Only this locale: a flat JSON file, or a CSV with the default locale\*(Aqs text next to it for reference
+.TP
+\fB\-\-missing\fR
+Only strings that still need a translation (in \-\-locale, or in any locale)
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+<\fIPROJECT\fR>
+The project file, or a directory containing shotsmith.json
+.SH EXIT STATUS
+0 on success, 1 if the command failed (the reason is printed to standard error), 2 on a usage error.
+.SH EXAMPLES
+.nf
+shotsmith export\-text my\-listing \-\-out text.csv
+shotsmith export\-text my\-listing \-\-locale fr \-\-missing \-\-out fr.json
+.fi
+.SH SEE ALSO
+https://github.com/WeirdBrains/shotsmith

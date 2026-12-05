@@ -4,7 +4,8 @@
 project, plans the images and calls the core. The editor (planned) uses the same core.
 
 Man pages, with every flag and environment variable, are in [man/](../man/): `shotsmith(1)`,
-`shotsmith-render(1)`, `shotsmith-new(1)`, `shotsmith-validate(1)` and `shotsmith-sizes(1)`. They are generated
+`shotsmith-render(1)`, `shotsmith-new(1)`, `shotsmith-validate(1)`, `shotsmith-sizes(1)`, `shotsmith-export-text(1)`
+and `shotsmith-import-text(1)`. They are generated
 from the command definitions (`shotsmith man --out man`, a maintainer command), and a test fails when they
 are out of date.
 
@@ -47,6 +48,28 @@ errors, or warnings with `--strict`.
 Prints the size catalog: id, store, pixels, class, whether it is in the default set, and the pages it was
 checked against, with the date ([Store sizes](store-sizes.md)). `--store app-store|play-store` filters;
 `--json` prints machine-readable output.
+
+### `shotsmith export-text PROJECT`
+
+Writes every headline and subtitle for translators as CSV or JSON ([Localization](localization.md#translating-text-export-and-import)).
+
+| Option | Meaning |
+|---|---|
+| `-o, --out FILE` | File to write. Default: standard output |
+| `-f, --format FORMAT` | `csv` or `json`. Default: from the `--out` extension, else `csv` |
+| `-l, --locale LOCALE` | Only this locale: flat JSON, or CSV with the default locale for reference |
+| `--missing` | Only strings that still need a translation |
+
+### `shotsmith import-text PROJECT FILE`
+
+Reads translated text back into the project file. Empty cells are skipped; new locales are added;
+unknown keys are reported and ignored.
+
+| Option | Meaning |
+|---|---|
+| `-f, --format FORMAT` | `csv` or `json`. Default: from the file extension |
+| `-l, --locale LOCALE` | The locale of a flat JSON file |
+| `--dry-run` | Report what would change; write nothing |
 
 ## Exit status
 

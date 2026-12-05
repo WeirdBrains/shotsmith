@@ -14,6 +14,10 @@ pub trait Dialogs {
     fn pick_images(&mut self, title: &str, start: Option<&Path>, many: bool) -> Vec<PathBuf>;
     /// A font file.
     fn pick_font(&mut self, start: Option<&Path>) -> Option<PathBuf>;
+    /// A CSV or JSON file to write the project's text to.
+    fn save_text(&mut self, start: Option<&Path>) -> Option<PathBuf>;
+    /// A CSV or JSON file of text to import.
+    fn open_text(&mut self, start: Option<&Path>) -> Option<PathBuf>;
 }
 
 /// Native dialogs (XDG desktop portal on Linux and BSD, the system dialogs on macOS and Windows).
@@ -48,6 +52,14 @@ impl Dialogs for NativeDialogs {
     fn pick_font(&mut self, start: Option<&Path>) -> Option<PathBuf> {
         dialog("Add font", start).add_filter("Fonts", &["ttf", "otf"]).pick_file()
     }
+
+    fn save_text(&mut self, start: Option<&Path>) -> Option<PathBuf> {
+        dialog("Export text", start).set_file_name("text.csv").add_filter("CSV", &["csv"]).add_filter("JSON", &["json"]).save_file()
+    }
+
+    fn open_text(&mut self, start: Option<&Path>) -> Option<PathBuf> {
+        dialog("Import text", start).add_filter("Text files", &["csv", "json"]).pick_file()
+    }
 }
 
 /// Canned answers, for tests: each call takes the next queued answer of its kind.
@@ -61,6 +73,8 @@ pub struct ScriptedDialogs {
     pub images: Vec<Vec<PathBuf>>,
     /// Answers for [`Dialogs::pick_font`].
     pub fonts: Vec<PathBuf>,
+    /// Answers for [`Dialogs::save_text`] and [`Dialogs::open_text`].
+    pub texts: Vec<PathBuf>,
 }
 
 fn take<T>(v: &mut Vec<T>) -> Option<T> {
@@ -86,5 +100,13 @@ impl Dialogs for ScriptedDialogs {
 
     fn pick_font(&mut self, _: Option<&Path>) -> Option<PathBuf> {
         take(&mut self.fonts)
+    }
+
+    fn save_text(&mut self, _: Option<&Path>) -> Option<PathBuf> {
+        take(&mut self.texts)
+    }
+
+    fn open_text(&mut self, _: Option<&Path>) -> Option<PathBuf> {
+        take(&mut self.texts)
     }
 }

@@ -812,7 +812,8 @@ pub fn check_asset_path(path: &str) -> std::result::Result<(), String> {
     Ok(())
 }
 
-fn valid_locale(l: &str) -> bool {
+/// True for a plausible locale code: up to 16 ASCII letters, digits, `-` or `_`.
+pub fn valid_locale(l: &str) -> bool {
     !l.is_empty() && l.len() <= 16 && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 

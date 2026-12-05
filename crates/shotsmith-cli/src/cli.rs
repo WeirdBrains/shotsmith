@@ -43,6 +43,18 @@ pub enum Command {
         long_about = "Lists every size Shotsmith can export with its store, pixel size, device class and whether it is in the default set, followed by the official pages the sizes were checked against and the date."
     )]
     Sizes(SizesArgs),
+    /// Write the project's text to a CSV or JSON file for translators.
+    #[command(
+        name = "export-text",
+        long_about = "Writes every headline and subtitle of the project to a file for translators, keyed SCREEN.FIELD (today.headline). CSV has a header row (key, then the default locale and every other locale) and one row per string. JSON maps each key to an object of locale to text; with --locale it maps each key straight to that locale's text, the flat shape most translation tools read. The format follows the file extension, or --format. Without --out the text goes to standard output."
+    )]
+    ExportText(ExportTextArgs),
+    /// Read translated text from a CSV or JSON file into the project.
+    #[command(
+        name = "import-text",
+        long_about = "Reads a file written by export-text (or edited by a translator) and sets each string it has. Empty cells are skipped, so a partial translation never removes text. Locales the project does not have yet are added. Keys that match no screen are listed and ignored. A flat JSON file (key to text) needs --locale. The project file is rewritten unless --dry-run is given."
+    )]
+    ImportText(ImportTextArgs),
     /// Write the man pages (maintainers).
     #[command(hide = true)]
     Man(ManArgs),
@@ -111,6 +123,43 @@ pub struct SizesArgs {
     /// Print JSON instead of a table.
     #[arg(long)]
     pub json: bool,
+}
+
+/// Arguments of `export-text`.
+#[derive(Args, Debug)]
+pub struct ExportTextArgs {
+    /// The project file, or a directory containing shotsmith.json.
+    pub project: PathBuf,
+    /// File to write. Default: standard output.
+    #[arg(short, long, value_name = "FILE")]
+    pub out: Option<PathBuf>,
+    /// csv or json. Default: from the --out extension, else csv.
+    #[arg(short, long, value_name = "FORMAT")]
+    pub format: Option<String>,
+    /// Only this locale: a flat JSON file, or a CSV with the default locale's text next to it for reference.
+    #[arg(short, long, value_name = "LOCALE")]
+    pub locale: Option<String>,
+    /// Only strings that still need a translation (in --locale, or in any locale).
+    #[arg(long)]
+    pub missing: bool,
+}
+
+/// Arguments of `import-text`.
+#[derive(Args, Debug)]
+pub struct ImportTextArgs {
+    /// The project file, or a directory containing shotsmith.json.
+    pub project: PathBuf,
+    /// The CSV or JSON file to read.
+    pub file: PathBuf,
+    /// csv or json. Default: from the file extension.
+    #[arg(short, long, value_name = "FORMAT")]
+    pub format: Option<String>,
+    /// The locale of a flat JSON file (key to text).
+    #[arg(short, long, value_name = "LOCALE")]
+    pub locale: Option<String>,
+    /// Report what would change without writing the project file.
+    #[arg(long)]
+    pub dry_run: bool,
 }
 
 /// Arguments of `man`.

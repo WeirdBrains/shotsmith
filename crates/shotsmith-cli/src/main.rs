@@ -10,9 +10,10 @@ use clap::Parser;
 use shotsmith_core::export::{self, ExportOptions};
 use shotsmith_core::project::{PROJECT_FILE, Project, Severity};
 use shotsmith_core::sizes::{self, SizeSpec, Store};
+use shotsmith_core::strings::{self, ExportFilter, Format};
 use shotsmith_core::{Error, scaffold};
 
-use cli::{Cli, Command, ManArgs, NewArgs, RenderArgs, SizesArgs, ValidateArgs};
+use cli::{Cli, Command, ExportTextArgs, ImportTextArgs, ManArgs, NewArgs, RenderArgs, SizesArgs, ValidateArgs};
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -21,6 +22,8 @@ fn main() -> ExitCode {
         Command::New(a) => new(a),
         Command::Validate(a) => validate(a),
         Command::Sizes(a) => list_sizes(a),
+        Command::ExportText(a) => export_text(a),
+        Command::ImportText(a) => import_text(a),
         Command::Man(a) => write_man(a),
     };
     match result {
@@ -136,6 +139,51 @@ fn list_sizes(a: SizesArgs) -> Result<ExitCode, Error> {
     println!("Checked {} against:", sizes::VERIFIED);
     println!("  {}", sizes::APPLE_SOURCE);
     println!("  {}", sizes::GOOGLE_SOURCE);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn text_format(flag: Option<&str>, file: Option<&Path>) -> Result<Option<Format>, Error> {
+    match flag {
+        Some(f) => Format::parse(f).map(Some).ok_or_else(|| Error::Invalid(format!("unknown format {f:?}; use csv or json"))),
+        None => Ok(file.and_then(Format::from_path)),
+    }
+}
+
+fn export_text(a: ExportTextArgs) -> Result<ExitCode, Error> {
+    let (project, _) = Project::load(&project_file(&a.project))?;
+    let format = text_format(a.format.as_deref(), a.out.as_deref())?.unwrap_or(Format::Csv);
+    let text = strings::export(&project, format, &ExportFilter { locale: a.locale.clone(), missing: a.missing })?;
+    match &a.out {
+        Some(path) => {
+            std::fs::write(path, text).map_err(|e| Error::Invalid(format!("{}: {e}", path.display())))?;
+            eprintln!("shotsmith: wrote {}", path.display());
+        }
+        None => print!("{text}"),
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn import_text(a: ImportTextArgs) -> Result<ExitCode, Error> {
+    let file = project_file(&a.project);
+    let (mut project, _) = Project::load(&file)?;
+    let format =
+        text_format(a.format.as_deref(), Some(&a.file))?.ok_or_else(|| Error::Invalid(format!("{}: say --format csv or json", a.file.display())))?;
+    let data = std::fs::read_to_string(&a.file).map_err(|e| Error::Invalid(format!("{}: {e}", a.file.display())))?;
+    let report = strings::import(&mut project, &data, format, a.locale.as_deref())?;
+    for k in &report.unknown_keys {
+        eprintln!("shotsmith: warning: {k}: no such string in the project; ignored");
+    }
+    for l in &report.added_locales {
+        println!("added locale {l}");
+    }
+    let verb = if a.dry_run { "would change" } else { "changed" };
+    println!("{verb} {} strings", report.changed);
+    if !a.dry_run && (report.changed > 0 || !report.added_locales.is_empty()) {
+        project.save(&file)?;
+    }
+    for (loc, keys) in strings::missing(&project) {
+        eprintln!("shotsmith: {loc}: {} strings still untranslated", keys.len());
+    }
     Ok(ExitCode::SUCCESS)
 }
 

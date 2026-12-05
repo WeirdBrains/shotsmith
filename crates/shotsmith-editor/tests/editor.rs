@@ -484,3 +484,37 @@ fn a_panorama_is_switched_on_in_the_screen_section() {
     assert_eq!(p.panorama_range(1), Some(0..2));
     assert!(h.state().canvas.error.is_none(), "{:?}", h.state().canvas.error);
 }
+
+#[test]
+fn translations_window_exports_and_imports_text() {
+    let out = tempfile::tempdir().unwrap();
+    let csv = out.path().join("text.csv");
+    let (_d, _proj, mut h) = opened(ScriptedDialogs { texts: vec![csv.clone(), csv.clone()], ..Default::default() });
+    h.get_by_label("Project").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Project").click();
+    settle(&mut h);
+    h.get_by_label("Translations\u{2026}").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Translations\u{2026}").click();
+    settle(&mut h);
+    assert!(h.state().text_window.open);
+    let _ = h.get_by_label("today.headline");
+    h.get_by_label("Export text\u{2026}").click();
+    settle(&mut h);
+    let text = std::fs::read_to_string(&csv).unwrap();
+    assert!(text.starts_with("key,en,de\ntoday.headline,"), "{text}");
+    std::fs::write(&csv, "key,en,fr\ntoday.headline,,Votre journée\n").unwrap();
+    h.get_by_label("Import text\u{2026}").click();
+    settle(&mut h);
+    let p = h.state().project().unwrap();
+    assert_eq!(p.screens[0].headline.get("fr", "en"), Some("Votre journée"));
+    assert!(p.export_locales().contains(&"fr".to_string()));
+    let status = h.state().status.as_ref().unwrap().text.clone();
+    assert!(status.contains("Imported 1 strings, added fr"), "{status}");
+    // The grid now has a French column with the imported text and a missing-only filter.
+    assert!(h.query_all_by_label("fr").count() >= 1);
+    h.get_by_label("Only missing").click();
+    settle(&mut h);
+    assert!(h.state().text_window.missing_only);
+}

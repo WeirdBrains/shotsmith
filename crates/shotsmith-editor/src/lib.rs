@@ -11,6 +11,7 @@ pub mod inspector;
 pub mod man;
 pub mod panels;
 pub mod preview;
+pub mod text_window;
 pub mod widgets;
 
 pub use app::{Editor, Options};

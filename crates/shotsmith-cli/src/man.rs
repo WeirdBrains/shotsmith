@@ -34,6 +34,12 @@ fn examples(name: &str) -> &'static str {
         }
         "new" => "shotsmith new my\\-listing\nshotsmith new blank \\-\\-empty \\-\\-name \"My App\"",
         "validate" => "shotsmith validate my\\-listing \\-\\-strict",
+        "export-text" => {
+            "shotsmith export\\-text my\\-listing \\-\\-out text.csv\nshotsmith export\\-text my\\-listing \\-\\-locale fr \\-\\-missing \\-\\-out fr.json"
+        }
+        "import-text" => {
+            "shotsmith import\\-text my\\-listing text.csv\nshotsmith import\\-text my\\-listing fr.json \\-\\-locale fr \\-\\-dry\\-run"
+        }
         "sizes" => "shotsmith sizes \\-\\-store play\\-store\nshotsmith sizes \\-\\-json",
         _ => "",
     }

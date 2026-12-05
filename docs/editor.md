@@ -95,7 +95,9 @@ Text styles (font, weight, size, color, alignment, line height) and the layout a
   previews and thumbnails show the neighbors' screenshots reaching across the seams.
 - **Layout**: auto, stack or side; the side layout scale; where the text sits and its margins, gap and
   column width.
-- **Project**: name, default locale, locales (add and remove; removing deletes that locale's text),
+- **Project**: name, default locale, locales (add and remove; removing deletes that locale's text;
+  **Translations…** opens a grid of every string by locale with text export and import, see
+  [Localization](localization.md#translating-text-export-and-import)),
   fonts (add a TTF or OTF file, which is copied into `assets/fonts`), and the default export sizes and
   orientation.
 

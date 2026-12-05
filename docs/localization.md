@@ -37,6 +37,48 @@ shotsmith render my-listing --locale en,de
 
 Asking for a locale that is not in the project is an error.
 
+## Translating: text export and import
+
+Hand translators a file instead of the project. Every string has a key, `SCREEN.FIELD`
+(`today.headline`, `today.subtitle`).
+
+```sh
+shotsmith export-text my-listing --out text.csv               # every locale, one column each
+shotsmith export-text my-listing --locale fr --out fr.json    # flat JSON for one locale
+shotsmith export-text my-listing --locale fr --missing        # only what French still lacks
+shotsmith import-text my-listing text.csv
+shotsmith import-text my-listing fr.json --locale fr --dry-run
+```
+
+**CSV** (RFC 4180: quote cells with commas, quotes or line breaks; a byte order mark is ignored) has a
+header row `key,en,de,...` with the default locale first, then one row per string:
+
+```csv
+key,en,de
+today.headline,Your day at a glance,Dein Tag auf einen Blick
+today.subtitle,"Steps, sleep and goals",
+```
+
+With `--locale fr` the CSV has the `key`, the default locale's column for reference, and `fr`.
+
+**JSON** maps each key to its text per locale, or, with `--locale`, straight to that locale's text (the
+flat shape most translation tools and services read):
+
+```json
+{ "today.headline": { "en": "Your day at a glance", "de": "Dein Tag auf einen Blick" } }
+{ "today.headline": "Votre journée" }
+```
+
+Importing sets every non-empty cell; empty cells are skipped, so a partial file never removes text.
+A locale the project lacks is added to `locales`. Keys that match no screen are listed as warnings and
+ignored; a flat JSON file needs `--locale`. After an import the command lists how many strings are still
+untranslated per locale. Strings that are one text for every locale (a plain string in the project file)
+are exported in every column; importing a different text for one locale turns them into a per-locale map.
+
+In the editor, **Translations…** in the Project section opens a grid of every string by locale, with
+**Export text…**, **Import text…** (a flat JSON file is taken as the locale shown on the canvas) and an
+**Only missing** filter.
+
 ## In the output
 
 The locale is a folder level: `app-store/ios-iphone-6.9/de/01-today.png`.
@@ -48,5 +90,4 @@ set `family` in the template's text styles. See [Rendering](rendering.md).
 
 ## Not yet
 
-Per-locale screenshots, right-to-left layout checks, strings import and export, and the fastlane folder
-layout are planned for milestone 4 in [PLAN.md](../PLAN.md).
+Per-locale screenshots, right-to-left layout checks and the fastlane folder layout are planned for milestone 4 in [PLAN.md](../PLAN.md).
