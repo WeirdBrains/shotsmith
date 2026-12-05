@@ -10,8 +10,8 @@ use shotsmith_core::project::ShotStyle;
 use crate::app::{Editor, quantize};
 use crate::preview::Rendered;
 
-/// Accent color for selection and handles.
-pub const ACCENT: Color32 = Color32::from_rgb(0x4c, 0x9a, 0xff);
+/// Selection handles and guides on the canvas (Temper Blue).
+pub const ACCENT: Color32 = crate::theme::palette::TEMPER_BLUE;
 const GUIDE: Color32 = Color32::from_rgb(0xff, 0x3d, 0xb8);
 const HANDLE_RADIUS: f32 = 6.0;
 const HANDLE_GRAB: f32 = 11.0;

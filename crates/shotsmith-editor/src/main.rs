@@ -46,6 +46,9 @@ fn main() -> ExitCode {
                     recent: recent.into_iter().map(Into::into).collect(),
                 },
             );
+            if let Some(t) = cc.storage.and_then(|s| eframe::get_value::<String>(s, "theme")) {
+                editor.set_theme(&cc.egui_ctx, shotsmith_editor::theme::parse_preference(&t));
+            }
             if let Some(p) = &project {
                 editor.open(p);
             }

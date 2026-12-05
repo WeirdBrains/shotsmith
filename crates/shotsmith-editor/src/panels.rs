@@ -65,7 +65,9 @@ pub fn toolbar(ed: &mut Editor, ui: &mut Ui) {
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button("Export\u{2026}").clicked() {
+                let export =
+                    egui::Button::new(egui::RichText::new("Export\u{2026}").color(egui::Color32::WHITE)).fill(crate::theme::primary(ui.visuals()));
+                if ui.add(export).clicked() {
                     ed.open_export();
                 }
                 ui.add_enabled_ui(ed.history.can_redo(), |ui| {
@@ -197,7 +199,12 @@ fn strip(ed: &mut Editor, ui: &mut Ui) {
                 }
             }
             if selected {
-                ui.painter().rect_stroke(rect.expand(2.0), 3.0, egui::Stroke::new(2.0, ACCENT), egui::StrokeKind::Outside);
+                ui.painter().rect_stroke(
+                    rect.expand(2.0),
+                    3.0,
+                    egui::Stroke::new(2.0, crate::theme::accent(ui.visuals())),
+                    egui::StrokeKind::Outside,
+                );
             }
             if resp.drag_started() {
                 ed.thumb_drag = Some(i);
@@ -276,10 +283,15 @@ pub fn welcome(ed: &mut Editor, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     ui.vertical_centered(|ui| {
         ui.add_space(ui.available_height() * 0.2);
-        ui.heading(RichText::new("Shotsmith").size(32.0));
-        ui.label("Compose App Store and Google Play screenshots.");
+        let lockup = ed.brand(&ctx).lockup(ui.visuals());
+        let (id, size) = (lockup.id(), lockup.resolution_vec2());
+        ui.add(egui::Image::new((id, size * (360.0 / size.x))).alt_text("Shotsmith"));
+        ui.add_space(12.0);
+        ui.label(RichText::new("Compose App Store and Google Play screenshots.").size(15.0));
         ui.add_space(16.0);
-        if ui.button("New project\u{2026}").clicked() {
+        let primary = crate::theme::primary(ui.visuals());
+        let new = egui::Button::new(RichText::new("New project\u{2026}").color(egui::Color32::WHITE)).fill(primary);
+        if ui.add(new).clicked() {
             ed.request(Action::New, &ctx);
         }
         if ui.button("Open project\u{2026}").clicked() {

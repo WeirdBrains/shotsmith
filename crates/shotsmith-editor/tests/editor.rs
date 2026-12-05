@@ -731,3 +731,18 @@ fn badges_are_added_edited_and_removed_in_the_screen_section() {
     settle(&mut h);
     assert!(h.state().project().unwrap().screens[0].badges.is_empty());
 }
+
+#[test]
+fn the_view_menu_switches_between_the_brand_themes() {
+    let mut h = harness(editor(ScriptedDialogs::default()));
+    assert!(h.ctx.style_of(h.ctx.theme()).visuals.dark_mode, "dark is the default");
+    assert_eq!(h.ctx.style_of(h.ctx.theme()).visuals.panel_fill, shotsmith_editor::theme::palette::MILL_SCALE);
+    assert_eq!(h.query_all_by_label("Shotsmith").count(), 2, "the title bar mark and the welcome lockup");
+    h.get_by_label("View").click();
+    settle(&mut h);
+    h.get_by_label("Light").click();
+    settle(&mut h);
+    assert_eq!(h.state().theme, egui::ThemePreference::Light);
+    assert!(!h.ctx.style_of(h.ctx.theme()).visuals.dark_mode);
+    assert_eq!(h.ctx.style_of(h.ctx.theme()).visuals.extreme_bg_color, shotsmith_editor::theme::palette::BRIGHT_STEEL);
+}

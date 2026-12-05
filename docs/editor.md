@@ -15,7 +15,7 @@ shotsmith-editor                            # the welcome screen: new, open, rec
 
 ## The window
 
-- **Title bar**: File, Edit, View and Help menus, the project name (with `*` when there are unsaved
+- **Title bar**: the Shotsmith mark, File, Edit, View and Help menus, the project name (with `*` when there are unsaved
   changes) and the window controls. The window has no system title bar: drag the title bar to move it,
   double-click it to maximize, and drag the window edges to resize. Window controls sit at the upper
   right (upper left traffic lights on macOS); under a tiling window manager on Linux and the BSDs
@@ -162,7 +162,10 @@ On macOS use Cmd instead of Ctrl.
 
 ## Settings
 
-The editor remembers recent projects in its settings file in the user's configuration directory. It
+The editor uses the Temper colours from [BRAND.md](../BRAND.md). The dark theme is the default;
+**View > Theme** switches to the light theme or follows the system setting.
+
+The editor remembers recent projects and the theme in its settings file in the user's configuration directory. It
 never reads system fonts; only the bundled Inter and the fonts a project lists are used, so a project
 looks the same on every machine.
 

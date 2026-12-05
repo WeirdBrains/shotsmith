@@ -149,6 +149,10 @@ pub struct Editor {
     /// so a screenshot, frame or font edited in another program shows up without reopening the project.
     pub files: u64,
     files_checked: Option<Instant>,
+    /// The chosen theme (dark unless the user picks another).
+    pub theme: egui::ThemePreference,
+    brand: Option<crate::theme::BrandImages>,
+    themed: bool,
 }
 
 fn default_size() -> &'static SizeSpec {
@@ -200,7 +204,21 @@ impl Editor {
             fonts_window: Default::default(),
             files: 0,
             files_checked: None,
+            theme: egui::ThemePreference::Dark,
+            brand: None,
+            themed: false,
         }
+    }
+
+    /// Switches the theme (stored with the window settings).
+    pub fn set_theme(&mut self, ctx: &egui::Context, theme: egui::ThemePreference) {
+        self.theme = theme;
+        ctx.set_theme(theme);
+    }
+
+    /// The brand images, decoded on first use.
+    pub fn brand(&mut self, ctx: &egui::Context) -> &crate::theme::BrandImages {
+        self.brand.get_or_insert_with(|| crate::theme::BrandImages::load(ctx))
     }
 
     /// The project, if one is open.
@@ -496,6 +514,10 @@ impl Editor {
     /// Draws one frame.
     pub fn show(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        if !self.themed {
+            crate::theme::install(&ctx, self.theme);
+            self.themed = true;
+        }
         self.receive(&ctx);
         crate::chrome::resize_edges(&ctx, &self.chrome);
         self.shortcuts(&ctx);
@@ -725,6 +747,7 @@ impl eframe::App for Editor {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         let recent: Vec<String> = self.recent.iter().map(|p| p.display().to_string()).collect();
         eframe::set_value(storage, "recent", &recent);
+        eframe::set_value(storage, "theme", &crate::theme::preference_name(self.theme));
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {

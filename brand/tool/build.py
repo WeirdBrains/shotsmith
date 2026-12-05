@@ -361,9 +361,17 @@ def main():
     render(sheet_svg, 2400, f"{BRAND}/brand-sheet.png")
     os.remove(sheet_svg)
 
-    # The editor's window icon
-    shutil.copy(pngs[256], os.path.join(REPO, "crates", "shotsmith-editor", "assets", "shotsmith-256.png")) \
-        if os.path.isdir(os.path.join(REPO, "crates", "shotsmith-editor", "assets")) else None
+    # The editor's window icon, title bar mark and welcome screen lockups
+    assets = os.path.join(REPO, "crates", "shotsmith-editor", "assets")
+    os.makedirs(assets, exist_ok=True)
+    shutil.copy(pngs[256], os.path.join(assets, "shotsmith-256.png"))
+    small_mark = write(f"{BRAND}/.mark-small.svg", svg(256, 256, mark("dark", small=True, uid="t")))
+    render(small_mark, 72, os.path.join(assets, "shotsmith-mark-72.png"))
+    os.remove(small_mark)
+    render(f"{SVG}/shotsmith-lockup.svg", 720, os.path.join(assets, "shotsmith-lockup-720.png"))
+    render(f"{SVG}/shotsmith-lockup-light.svg", 720, os.path.join(assets, "shotsmith-lockup-light-720.png"))
+    for f in os.listdir(assets):
+        strip(os.path.join(assets, f))
 
     for root, _, files in os.walk(PNG):
         for f in files:

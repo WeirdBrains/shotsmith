@@ -36,7 +36,7 @@ Dark is the default theme. The editor's egui theme and the website use these val
 | `text-muted` | `#8D94A3` |
 | `primary / link` | `#4C82F7` (Temper Blue) |
 | `accent` | `#F2CF6B` (Straw) |
-| `selection` | `#1F3466` |
+| `selection` | `#2A4A8F` |
 | `warning` | `#D9864A` (Bronze) |
 | `error` | `#FF5C70` |
 
@@ -78,8 +78,8 @@ used to draw it is in `brand/fonts/`; the licenses are in `brand/licenses/`.
 - `png/social/shotsmith-social-1200x630.png`, `png/shotsmith-icon-1024.png`, `png/shotsmith-mark-512.png`,
   `png/shotsmith-lockup-dark.png`.
 - `brand-sheet.png`: the overview sheet.
-- `tool/build.py` draws all of the above (and the editor's window icon,
-  `crates/shotsmith-editor/assets/shotsmith-256.png`). It needs Python with fontTools and Pillow, and
+- `tool/build.py` draws all of the above, and the editor's window icon, title bar mark and welcome screen
+  lockups in `crates/shotsmith-editor/assets/`. It needs Python with fontTools and Pillow, and
   `rsvg-convert`: `python3 brand/tool/build.py`.
 
 ![Brand sheet](brand/brand-sheet.png)

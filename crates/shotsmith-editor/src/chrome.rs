@@ -91,6 +91,9 @@ pub fn title_bar(ed: &mut Editor, ui: &mut Ui) {
                 traffic_lights(ui, &ctx, ed.chrome);
                 ui.add_space(8.0);
             }
+            let mark = ed.brand(&ctx).mark.id();
+            ui.add_space(4.0);
+            ui.add(egui::Image::new((mark, vec2(20.0, 20.0))).alt_text("Shotsmith"));
             menus(ed, ui);
             if !ed.chrome.mac {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| controls(ui, &ctx, ed.chrome));
@@ -148,6 +151,15 @@ fn menus(ed: &mut Editor, ui: &mut Ui) {
         }
         if ui.button("Actual pixels").clicked() {
             ed.canvas.zoom = Some(1.0);
+        }
+        ui.separator();
+        ui.label(RichText::new("Theme").weak());
+        for (t, name) in
+            [(egui::ThemePreference::Dark, "Dark"), (egui::ThemePreference::Light, "Light"), (egui::ThemePreference::System, "Follow the system")]
+        {
+            if ui.radio(ed.theme == t, name).clicked() {
+                ed.set_theme(&ctx, t);
+            }
         }
     });
     ui.menu_button("Help", |ui| {
