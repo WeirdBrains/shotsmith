@@ -661,6 +661,23 @@ impl Project {
         if self.locales.is_empty() { vec![self.default_locale.clone()] } else { self.locales.clone() }
     }
 
+    /// Every asset path the project mentions (fonts, screenshots, background images), sorted, without duplicates.
+    pub fn asset_paths(&self) -> Vec<&str> {
+        let mut paths: Vec<&str> = self.fonts.iter().map(String::as_str).collect();
+        for s in &self.screens {
+            paths.extend(s.screenshot.paths());
+            if let Some(Background::Image { path, .. }) = &s.background {
+                paths.push(path);
+            }
+        }
+        if let Background::Image { path, .. } = &self.template.background {
+            paths.push(path);
+        }
+        paths.sort_unstable();
+        paths.dedup();
+        paths
+    }
+
     /// Checks the project. Pass the project directory to also check that asset files exist.
     pub fn validate(&self, base_dir: Option<&Path>) -> Vec<Issue> {
         let mut out = Vec::new();
@@ -785,19 +802,8 @@ impl Project {
         }
 
         if let Some(base) = base_dir {
-            let mut paths: Vec<&str> = self.fonts.iter().map(String::as_str).collect();
-            for s in &self.screens {
-                paths.extend(s.screenshot.paths());
-                if let Some(Background::Image { path, .. }) = &s.background {
-                    paths.push(path);
-                }
-            }
-            if let Background::Image { path, .. } = &self.template.background {
-                paths.push(path);
-            }
-            let mut checked = std::collections::BTreeSet::new();
-            for p in paths {
-                if check_asset_path(p).is_ok() && checked.insert(p) && !base.join(p).is_file() {
+            for p in self.asset_paths() {
+                if check_asset_path(p).is_ok() && !base.join(p).is_file() {
                     err(&mut out, format!("asset {p:?} not found in the project directory"));
                 }
             }

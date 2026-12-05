@@ -15,3 +15,4 @@ All notable changes to Shotsmith are recorded here, in the [Keep a Changelog](ht
 - Example project with generated sample screenshots.
 - Text block `offset_x`, `offset_y` and `scale`, with per-screen `text` overrides, so text can be moved and resized like the screenshot.
 - Core support for interactive front ends: scene outlines (geometry for hit-testing), preview rendering at a reduced scale, and font engine reuse.
+- Core editing model for front ends: undo/redo history, documents (dirty tracking, save as with asset copying, importing files, autosave and recovery), hit-testing, drag and snap math, scoped style edits (all screens or this screen), screen list and locale operations.

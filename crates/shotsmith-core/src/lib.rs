@@ -3,8 +3,11 @@
 
 pub mod assets;
 pub mod color;
+pub mod document;
+pub mod edit;
 pub mod error;
 pub mod export;
+pub mod history;
 pub mod layout;
 pub mod project;
 pub mod raster;
