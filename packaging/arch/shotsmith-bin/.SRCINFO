@@ -23,8 +23,8 @@ pkgbase = shotsmith-bin
 	options = !strip
 	options = !debug
 	source_x86_64 = https://github.com/WeirdBrains/shotsmith/releases/download/v0.1.0/shotsmith-0.1.0-x86_64-unknown-linux-gnu.tar.gz
-	sha256sums_x86_64 = 0000000000000000000000000000000000000000000000000000000000000000
+	sha256sums_x86_64 = 744c12ab40fa92eb9a08060ae3265be96c7b20301749ef90a3c8a149c509eb9a
 	source_aarch64 = https://github.com/WeirdBrains/shotsmith/releases/download/v0.1.0/shotsmith-0.1.0-aarch64-unknown-linux-gnu.tar.gz
-	sha256sums_aarch64 = 0000000000000000000000000000000000000000000000000000000000000000
+	sha256sums_aarch64 = 1ac0120131ea4b6f5ecce3659020432a2fdd252d800b7ff3f3f2704542b88f58
 
 pkgname = shotsmith-bin
