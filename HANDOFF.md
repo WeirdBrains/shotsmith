@@ -9,7 +9,7 @@ Resume checklist; check each item's state before repeating it (tags, `gh release
 - Done: Apple `.strings` and completions (0a452a5); release packaging, vendored `weirdnet-release` 0.5.1,
   `release.toml`, Release workflow (3e6a5cb, c8af775). Release workflow dispatch on main built Linux, macOS,
   Windows, FreeBSD and OpenBSD artifacts for x86_64 and ARM64 (see `docs/RELEASES.md`).
-- Next, in order: `scripts/weirdnet-release/run cut --first` (tag v0.1.0, crates); tag workflow; download
+- Done: v0.1.0 cut (tag pushed, shotsmith-core, -cli and -editor 0.1.0 on crates.io; never publish again). Next: tag workflow; download
   artifacts; gpg-sign Arch packages; `github 0.1.0`; `assets 0.1.0`; PKGBUILD sums, `.SRCINFO`,
   `packaging/nix/release.json`; `taur 0.1.0`; site download links; install test.
 
