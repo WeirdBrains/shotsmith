@@ -85,7 +85,7 @@ fn render_dry_run_lists_files_and_writes_nothing() {
     assert!(o.status.success());
     let lines: Vec<String> = s(&o.stdout).lines().map(str::to_owned).collect();
     assert_eq!(lines.len(), 2, "{lines:?}");
-    assert!(lines[0].ends_with("app-store/ios-iphone-6.9/en/03-insights.png"));
+    assert!(Path::new(&lines[0]).ends_with("app-store/ios-iphone-6.9/en/03-insights.png"));
     assert!(!out.exists());
 }
 

@@ -309,8 +309,9 @@ passing, and the work pushed to main.
 ## 7. Risks and open questions
 
 - **Cross-platform byte-identical output.** tiny-skia and cosmic-text are pure Rust, but SIMD paths
-  could in principle differ by CPU. M1 asserts determinism on one machine; CI will compare hashes
-  across x86_64 and aarch64 runners, and if they differ the project moves to tolerance-based
+  could in principle differ by CPU. M1 asserts determinism on one machine, and CI regenerates the
+  example project on macOS, Windows and Linux arm64 and compares it byte for byte with the committed
+  copy (it matched in the first run). If exports ever differ, the project moves to tolerance-based
   comparison and says so in the docs.
 - **Store specs move.** Apple and Google change accepted sizes (Apple lists several sizes per
   display class; Google's tablet rules changed to 9:16 and 16:9). The catalog carries sources and a

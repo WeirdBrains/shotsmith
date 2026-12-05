@@ -16,8 +16,11 @@ Running notes for whoever picks up Shotsmith next. Dated entries, newest first.
 - Checks run: `cargo fmt --check`, `cargo build`, `cargo clippy --all-targets -- -D warnings`,
   `cargo test` (about 95 tests: unit, pixel checks, determinism, CLI end to end, man pages current,
   example current), on Linux x86_64 only.
-- Not tested: byte-identical output across operating systems and CPU architectures (CI runs the tests on
-  macOS, Windows and Linux arm64 as non-blocking jobs to find out); non-Latin scripts with a project font;
+- Cross-platform: CI also runs the tests on macOS (Apple Silicon), Windows x86_64 and Linux arm64 as
+  non-blocking jobs. The test that regenerates the example project and compares its sample screenshots
+  byte for byte with the committed copy (made on Linux x86_64) passed on all of them, which is early
+  evidence that rendering is identical across those platforms. Not yet compared: full-size store exports.
+- Not tested: non-Latin scripts with a project font;
   very large screenshots (limit 16,384 px a side).
 - Editor choice (egui via eframe) is decided in [PLAN.md](PLAN.md) section 4.3 but not started. The
   editor crate will be `shotsmith-editor` because the `shotsmith` binary name belongs to the CLI.
