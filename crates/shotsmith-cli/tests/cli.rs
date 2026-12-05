@@ -264,6 +264,40 @@ fn check_passes_rendered_output_and_fails_on_a_bad_image() {
 }
 
 #[test]
+fn the_fastlane_layout_renders_and_checks() {
+    let t = tempfile::tempdir().unwrap();
+    let p = t.path().join("p");
+    assert!(shotsmith(&["new", p.to_str().unwrap()]).status.success());
+    let repo = t.path().join("app");
+    let args = [
+        "render",
+        p.to_str().unwrap(),
+        "--out",
+        repo.to_str().unwrap(),
+        "--layout",
+        "fastlane",
+        "--size",
+        "ios-iphone-6.9,play-phone,play-feature",
+        "--quiet",
+    ];
+    let r = shotsmith(&args);
+    assert!(r.status.success(), "{}", s(&r.stderr));
+    for f in [
+        "fastlane/screenshots/en-US/ios-iphone-6.9-01-today.png",
+        "fastlane/screenshots/de-DE/ios-iphone-6.9-04-profile.png",
+        "fastlane/metadata/android/de-DE/images/phoneScreenshots/02-activity.png",
+        "fastlane/metadata/android/en-US/images/featureGraphic.png",
+    ] {
+        assert!(repo.join(f).is_file(), "{f}");
+    }
+    let c = shotsmith(&["check", repo.to_str().unwrap()]);
+    assert!(c.status.success(), "{}", s(&c.stdout));
+    let bad = shotsmith(&["render", p.to_str().unwrap(), "--out", repo.to_str().unwrap(), "--layout", "nope"]);
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(s(&bad.stderr).contains("unknown layout"), "{}", s(&bad.stderr));
+}
+
+#[test]
 fn text_exports_and_imports_for_translators() {
     let t = tempfile::tempdir().unwrap();
     let p = new_project(t.path());

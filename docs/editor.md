@@ -141,7 +141,9 @@ low text contrast); click it for the Problems window.
 project folder) and renders with the same planner and renderer as `shotsmith render`, so the files and
 folders are identical: `OUT/STORE/SIZE/LOCALE/NN-SCREEN.png`, opaque RGB PNG. It refuses to start while
 the project has validation errors. "Save these sizes as the project's defaults" also stores the choice in
-the project's `export` settings, which the command line uses too. See [export](export.md).
+the project's `export` settings, which the command line uses too. "fastlane folders" writes the layout
+that `deliver` and `supply` read. After an export the window lists the render notes and the store-limit
+findings for the whole output folder. See [export](export.md).
 
 ## Keyboard shortcuts
 

@@ -8,6 +8,7 @@ use std::process::ExitCode;
 
 use clap::Parser;
 use shotsmith_core::export::{self, ExportOptions};
+use shotsmith_core::fastlane::Layout;
 use shotsmith_core::project::{PROJECT_FILE, Project, Severity};
 use shotsmith_core::sizes::{self, SizeSpec, Store};
 use shotsmith_core::strings::{self, ExportFilter, Format};
@@ -54,6 +55,7 @@ fn render(a: RenderArgs) -> Result<ExitCode, Error> {
         locales: (!a.locale.is_empty()).then(|| a.locale.clone()),
         screens: (!a.screen.is_empty()).then(|| a.screen.clone()),
         landscape: a.landscape.then_some(true),
+        layout: Layout::parse(&a.layout).ok_or_else(|| Error::Invalid(format!("unknown layout {:?}; use folders or fastlane", a.layout)))?,
     };
     let jobs = export::plan(&project, &opts)?;
     if jobs.is_empty() {

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::color::Color;
 use crate::error::{Error, Result};
+use crate::fastlane::LocaleNames;
 use crate::sizes::{self, SizeSpec};
 
 /// The schema number this build writes and understands.
@@ -57,6 +58,10 @@ pub struct ExportSettings {
     /// Render portrait sizes in landscape.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub landscape: bool,
+    /// Which fastlane folder names a locale gets, where the automatic choice is not the one wanted
+    /// (see [`crate::fastlane::locale_name`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub locale_map: BTreeMap<String, LocaleNames>,
 }
 
 impl ExportSettings {
@@ -1382,6 +1387,19 @@ impl Project {
         for f in &self.fonts {
             if let Err(m) = check_asset_path(f) {
                 err(&mut out, format!("fonts: {m}"));
+            }
+        }
+
+        for (loc, names) in &self.export.locale_map {
+            if !self.export_locales().contains(loc) {
+                warn(&mut out, format!("export.locale_map: {loc:?} is not a locale of the project"));
+            }
+            for (n, list, what) in
+                [(&names.app_store, crate::fastlane::DELIVER_LANGUAGES, "deliver"), (&names.play, crate::fastlane::PLAY_LANGUAGES, "supply")]
+            {
+                if let Some(n) = n.as_deref().filter(|n| !list.contains(n)) {
+                    warn(&mut out, format!("export.locale_map {loc:?}: {n:?} is not a language {what} knows"));
+                }
             }
         }
 

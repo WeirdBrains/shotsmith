@@ -25,6 +25,43 @@ out/
 - Only the sizes asked for are written. With no `--size`, the project's `export.sizes` is used, or the
   default set when that is empty.
 
+## Fastlane layout
+
+`shotsmith render --layout fastlane --out APP_REPO` writes the folders fastlane's `deliver` (App Store) and
+`supply` (Google Play) upload from, under `APP_REPO/fastlane`:
+
+```
+fastlane/
+  screenshots/                          deliver
+    en-US/ios-iphone-6.9-01-today.png
+    en-US/ios-ipad-13-01-today.png
+    de-DE/ios-iphone-6.9-01-today.png
+  metadata/android/                     supply
+    en-US/images/phoneScreenshots/01-today.png
+    en-US/images/sevenInchScreenshots/01-today.png
+    en-US/images/tenInchScreenshots/01-today.png
+    en-US/images/featureGraphic.png
+```
+
+This follows what the fastlane sources and docs say (checked 2026-12-05):
+
+- `deliver` reads every PNG or JPEG in `fastlane/screenshots/LANGUAGE/`, tells the device apart by pixel size
+  (every size in the catalog is one it recognizes) and uploads each device's images in file-name order, at
+  most 10. The names lead with the size id and a two-digit position, so they sort in upload order, and
+  they never end in `_framed`, which makes `deliver` skip the originals.
+- `supply` reads `fastlane/metadata/android/LANGUAGE/images/`: a folder per kind of screenshot
+  (`phoneScreenshots`, `sevenInchScreenshots`, `tenInchScreenshots`) in file-name order, and one
+  `featureGraphic` file. `play-phone` and `play-phone-hd` share a folder, so only one of them can be
+  exported at a time; the feature graphic is the first screen's.
+- Locale names are fastlane's, not the project's: an exact match first (`en-GB`), then `en` to `en-US`,
+  `de` to `de-DE`, `pt` to `pt-BR`, `zh-Hans` to `zh-Hans` (Play: `zh-CN`), `he` to `he` (Play: `iw-IL`),
+  and any other language that has one entry in fastlane's list (`ja` is `ja` for `deliver`, `ja-JP` for
+  Play). A region fastlane does not list (`en-NZ`) is an error: map it in `export.locale_map` (see
+  [Project format](project-format.md#fastlane-locale-names)). Two locales that end up in one folder are an
+  error too.
+
+`shotsmith check APP_REPO` checks this layout as well as the default one.
+
 ## Which screens render at which size
 
 A screen renders at every size except the opt-in ones (the Play feature graphic), unless its `sizes` list

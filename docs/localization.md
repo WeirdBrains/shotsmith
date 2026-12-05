@@ -114,13 +114,11 @@ In the editor, **Translations…** in the Project section opens a grid of every 
 
 ## In the output
 
-The locale is a folder level: `app-store/ios-iphone-6.9/de/01-today.png`.
+The locale is a folder level: `app-store/ios-iphone-6.9/de/01-today.png`. With `--layout fastlane` it is
+mapped to the folder names `deliver` and `supply` use (`de` becomes `de-DE`, Hebrew `he` becomes `iw-IL` for
+Play); see [Export](export.md#fastlane-layout).
 
 ## Fonts and scripts
 
 The bundled font covers Latin, Greek and Cyrillic. For other scripts add a font to the project's `fonts` and
 set `family` in the template's text styles. See [Rendering](rendering.md).
-
-## Not yet
-
-The fastlane folder layout is planned for milestone 4 in [PLAN.md](../PLAN.md).

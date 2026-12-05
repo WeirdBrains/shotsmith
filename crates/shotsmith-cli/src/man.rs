@@ -30,7 +30,7 @@ fn examples(name: &str) -> &'static str {
     match name {
         "shotsmith" => "shotsmith new my\\-listing\nshotsmith render my\\-listing \\-\\-out out\nshotsmith sizes",
         "render" => {
-            "shotsmith render my\\-listing\nshotsmith render my\\-listing/shotsmith.json \\-\\-size play\\-feature,ios\\-iphone\\-6.9 \\-\\-locale de\nshotsmith render my\\-listing \\-\\-dry\\-run"
+            "shotsmith render my\\-listing\nshotsmith render my\\-listing/shotsmith.json \\-\\-size play\\-feature,ios\\-iphone\\-6.9 \\-\\-locale de\nshotsmith render my\\-listing \\-\\-dry\\-run\nshotsmith render my\\-listing \\-\\-layout fastlane \\-\\-out ~/src/myapp"
         }
         "new" => "shotsmith new my\\-listing\nshotsmith new blank \\-\\-empty \\-\\-name \"My App\"",
         "validate" => "shotsmith validate my\\-listing \\-\\-strict",

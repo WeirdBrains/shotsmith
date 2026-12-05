@@ -25,7 +25,7 @@ pub struct Cli {
 pub enum Command {
     /// Render every screen at every store size into PNG files.
     #[command(
-        long_about = "Renders every screen of a project at every selected store size and locale, and writes opaque RGB PNG files into OUT/STORE/SIZE/LOCALE/NN-SCREEN.png. Without --size the project's export sizes are used, or the default set (iPhone 6.9 and 6.5 inch, iPad 13 inch, Play phone, Play 7 and 10 inch tablets, Play feature graphic). Output is deterministic: the same project and version give identical files."
+        long_about = "Renders every screen of a project at every selected store size and locale, and writes opaque RGB PNG files into OUT/STORE/SIZE/LOCALE/NN-SCREEN.png. Without --size the project's export sizes are used, or the default set (iPhone 6.9 and 6.5 inch, iPad 13 inch, Play phone, Play 7 and 10 inch tablets, Play feature graphic). With --layout fastlane the files go where fastlane's deliver and supply read them (OUT/fastlane/screenshots/LOCALE and OUT/fastlane/metadata/android/LOCALE/images). Output is deterministic: the same project and version give identical files."
     )]
     Render(RenderArgs),
     /// Create a new project with sample screenshots.
@@ -82,6 +82,9 @@ pub struct RenderArgs {
     /// Only these screen ids (repeat or comma-separate). Default: every screen.
     #[arg(long, value_delimiter = ',', value_name = "ID")]
     pub screen: Vec<String>,
+    /// Folder layout: folders (OUT/STORE/SIZE/LOCALE, the default) or fastlane (OUT/fastlane/screenshots for deliver, OUT/fastlane/metadata/android for supply).
+    #[arg(long, value_name = "LAYOUT", default_value = "folders")]
+    pub layout: String,
     /// Render portrait sizes in landscape (the Play feature graphic and Mac sizes are always landscape).
     #[arg(long)]
     pub landscape: bool,

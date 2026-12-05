@@ -7,6 +7,7 @@ pub mod document;
 pub mod edit;
 pub mod error;
 pub mod export;
+pub mod fastlane;
 pub mod frame;
 pub mod history;
 pub mod layout;

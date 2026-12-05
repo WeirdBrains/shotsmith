@@ -10,6 +10,7 @@ use std::thread::JoinHandle;
 use egui::RichText;
 use shotsmith_core::Project;
 use shotsmith_core::export::{self, ExportOptions};
+use shotsmith_core::fastlane::Layout;
 use shotsmith_core::sizes;
 
 use crate::app::Editor;
@@ -37,6 +38,8 @@ pub struct ExportDialog {
     pub landscape: bool,
     /// Output directory.
     pub out: String,
+    /// Write fastlane's folders (deliver and supply) instead of STORE/SIZE/LOCALE.
+    pub fastlane: bool,
     /// Also store the size and landscape choice as the project's export defaults.
     pub save_defaults: bool,
     running: Option<Running>,
@@ -87,6 +90,7 @@ impl ExportDialog {
             locales: Some(self.locales.iter().cloned().collect()),
             screens: None,
             landscape: Some(self.landscape),
+            layout: if self.fastlane { Layout::Fastlane } else { Layout::Folders },
         };
         let jobs = match export::plan(p, &opts) {
             Ok(j) if j.is_empty() => {
@@ -189,7 +193,13 @@ pub fn window(ed: &mut Editor, ctx: &egui::Context) {
                 }
             });
             ui.checkbox(&mut x.save_defaults, "Save these sizes as the project's defaults");
-            ui.label(RichText::new("Files go to OUT/STORE/SIZE/LOCALE/NN-SCREEN.png, exactly as `shotsmith render` writes them.").weak().small());
+            ui.checkbox(&mut x.fastlane, "fastlane folders (deliver and supply)");
+            let hint = if x.fastlane {
+                "Files go to OUT/fastlane/screenshots/LOCALE and OUT/fastlane/metadata/android/LOCALE/images, as `shotsmith render --layout fastlane` writes them."
+            } else {
+                "Files go to OUT/STORE/SIZE/LOCALE/NN-SCREEN.png, exactly as `shotsmith render` writes them."
+            };
+            ui.label(RichText::new(hint).weak().small());
             ui.separator();
             if let Some(r) = &x.running {
                 let done = r.done.load(Ordering::Relaxed);

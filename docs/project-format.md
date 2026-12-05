@@ -36,7 +36,7 @@ well in git. `shotsmith new` creates a working example; `shotsmith validate` che
 | `fonts` | Extra font files (TTF, OTF) made available to text styles |
 | `template` | The template shared by every screen (below) |
 | `screens` | The screens, in export order |
-| `export` | Defaults: `sizes` (size ids; empty means the default set) and `landscape` |
+| `export` | Defaults: `sizes` (size ids; empty means the default set), `landscape`, and `locale_map` (fastlane folder names for a locale, below) |
 
 ## Template
 
@@ -183,3 +183,15 @@ and [fitting text](rendering.md#fitting-text).
 `shotsmith validate` reports errors (the project cannot render) and warnings (it renders, but check). It
 checks the schema, ids, locales, ranges, asset paths and that asset files exist, screenshot coverage for
 every size a screen renders at, and missing translations.
+
+## Fastlane locale names
+
+`export.locale_map` names the fastlane folders a locale goes in, when `--layout fastlane` would not
+choose the right ones (see [Export](export.md#fastlane-layout)):
+
+```json
+"export": { "locale_map": { "en-NZ": { "app_store": "en-AU", "play": "en-AU" } } }
+```
+
+`app_store` is a language `deliver` accepts as a folder name, `play` one Google Play takes; either can be left
+out. A name that is not in fastlane's lists is a validation warning.

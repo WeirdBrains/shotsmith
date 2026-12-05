@@ -22,6 +22,7 @@ that contains one. Output goes to `--out` in the folder layout described in [Exp
 | `-s, --size ID` | Only these size ids; repeat or comma-separate. Default: the project's `export.sizes`, or the default set |
 | `-l, --locale LOCALE` | Only these locales. Default: every locale in the project |
 | `--screen ID` | Only these screen ids. Default: every screen |
+| `--layout LAYOUT` | `folders` (default) or `fastlane`, for deliver and supply ([Export](export.md#fastlane-layout)) |
 | `--landscape` | Render portrait sizes in landscape |
 | `-j, --jobs N` | Images rendered at once. Default: CPU cores, at most 8. Environment: `SHOTSMITH_JOBS` |
 | `--dry-run` | Print the files that would be written; render nothing |

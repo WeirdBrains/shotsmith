@@ -299,6 +299,34 @@ fn export_writes_the_same_files_as_the_command_line() {
 }
 
 #[test]
+fn export_can_write_the_fastlane_layout() {
+    let (dir, _proj, mut h) = opened(ScriptedDialogs::default());
+    h.get_by_label("Export\u{2026}").click();
+    settle(&mut h);
+    let out = dir.path().join("app");
+    h.state_mut().export.out = out.display().to_string();
+    h.state_mut().export.sizes = ["ios-iphone-6.9", "play-phone"].into_iter().collect();
+    settle(&mut h);
+    h.get_by_label("fastlane folders (deliver and supply)").click();
+    settle(&mut h);
+    assert!(h.state().export.fastlane);
+    h.get_by_role_and_label(Role::Button, "Export").click();
+    settle(&mut h);
+    for _ in 0..200 {
+        if h.state().export.last.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        h.run();
+    }
+    let last = h.state().export.last.clone();
+    let Some(Ok((n, _, _))) = last else { panic!("export failed: {last:?}") };
+    assert_eq!(n, 16);
+    assert!(out.join("fastlane/screenshots/de-DE/ios-iphone-6.9-02-activity.png").is_file());
+    assert!(out.join("fastlane/metadata/android/en-US/images/phoneScreenshots/01-today.png").is_file());
+}
+
+#[test]
 fn save_clears_the_dirty_state_and_writes_the_file() {
     let (_d, proj, mut h) = opened(ScriptedDialogs::default());
     h.state_mut().doc.as_mut().unwrap().project.screens[1].headline = Localized::All("Changed".into());

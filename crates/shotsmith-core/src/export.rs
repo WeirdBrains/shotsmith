@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::assets::Assets;
 use crate::error::{Error, Result};
+use crate::fastlane::{self, Layout};
 use crate::project::Project;
 use crate::render::{Renderer, encode_png};
 use crate::sizes::{self, SizeSpec};
@@ -21,6 +22,8 @@ pub struct ExportOptions {
     pub screens: Option<Vec<String>>,
     /// Landscape for portrait sizes. `None` uses the project's setting.
     pub landscape: Option<bool>,
+    /// How the folders are laid out.
+    pub layout: Layout,
 }
 
 /// One image to render.
@@ -34,7 +37,7 @@ pub struct Job {
     pub locale: String,
     /// Landscape orientation.
     pub landscape: bool,
-    /// Output path relative to the output directory: `store/size/locale/NN-screen.png`.
+    /// Output path relative to the output directory: `store/size/locale/NN-screen.png`, or a fastlane path.
     pub path: PathBuf,
 }
 
@@ -67,6 +70,12 @@ pub fn plan(project: &Project, opts: &ExportOptions) -> Result<Vec<Job>> {
         }
     }
     let landscape = opts.landscape.unwrap_or(project.export.landscape);
+    let store_locale = |size: &SizeSpec, locale: &str| -> Result<String> {
+        match opts.layout {
+            Layout::Folders => Ok(locale.to_string()),
+            Layout::Fastlane => fastlane::locale_name(locale, size.store, &project.export.locale_map).map_err(Error::Invalid),
+        }
+    };
     let mut jobs = Vec::new();
     for size in specs {
         // Numbering counts the screens that apply to this size, so file order matches upload order.
@@ -76,10 +85,34 @@ pub fn plan(project: &Project, opts: &ExportOptions) -> Result<Vec<Job>> {
             if opts.screens.as_ref().is_some_and(|w| !w.contains(&screen.id)) {
                 continue;
             }
+            // supply takes one feature graphic file per locale: the first screen's.
+            if opts.layout == Layout::Fastlane && size.id == "play-feature" && n > 0 {
+                continue;
+            }
             for locale in &locales {
-                let path = PathBuf::from(size.store.dir()).join(size.id).join(locale).join(format!("{:02}-{}.png", n + 1, screen.id));
+                let path = match opts.layout {
+                    Layout::Folders => PathBuf::from(size.store.dir()).join(size.id).join(locale).join(format!("{:02}-{}.png", n + 1, screen.id)),
+                    Layout::Fastlane => fastlane::path(size, &store_locale(size, locale)?, n + 1, &screen.id),
+                };
                 jobs.push(Job { screen: i, size, locale: locale.clone(), landscape, path });
             }
+        }
+    }
+    // Two images in one file would silently lose one: two locales with one fastlane name, or two sizes
+    // that share a supply folder.
+    let mut seen: std::collections::HashMap<&Path, &Job> = std::collections::HashMap::new();
+    for j in &jobs {
+        if let Some(other) = seen.insert(j.path.as_path(), j) {
+            return Err(Error::Invalid(format!(
+                "{} ({} / {}) and {} ({} / {}) would both be written to {}; pick one size, or give the locales different fastlane names in export.locale_map",
+                project.screens[other.screen].id,
+                other.size.id,
+                other.locale,
+                project.screens[j.screen].id,
+                j.size.id,
+                j.locale,
+                j.path.display()
+            )));
         }
     }
     Ok(jobs)
@@ -207,6 +240,7 @@ fn render_job(project: &Project, renderer: &mut Renderer<'_>, job: &Job, out_dir
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fastlane::LocaleNames;
     use crate::scaffold::example_project;
 
     fn paths(jobs: &[Job]) -> Vec<String> {
@@ -228,6 +262,46 @@ mod tests {
     }
 
     #[test]
+    fn the_fastlane_layout_uses_deliver_and_supply_folders() {
+        let p = example_project("T");
+        let opts = ExportOptions { layout: Layout::Fastlane, ..Default::default() };
+        let jobs = plan(&p, &opts).unwrap();
+        assert_eq!(jobs.len(), 4 * 6 * 2 + 2);
+        let names = paths(&jobs);
+        for expected in [
+            "fastlane/screenshots/en-US/ios-iphone-6.9-01-today.png",
+            "fastlane/screenshots/de-DE/ios-ipad-13-04-profile.png",
+            "fastlane/metadata/android/en-US/images/phoneScreenshots/01-today.png",
+            "fastlane/metadata/android/de-DE/images/sevenInchScreenshots/03-insights.png",
+            "fastlane/metadata/android/de-DE/images/tenInchScreenshots/02-activity.png",
+            "fastlane/metadata/android/en-US/images/featureGraphic.png",
+        ] {
+            assert!(names.contains(&expected.to_string()), "{expected} in {names:#?}");
+        }
+        assert!(names.iter().all(|n| n.starts_with("fastlane/")));
+    }
+
+    #[test]
+    fn the_fastlane_layout_needs_distinct_files_and_known_locales() {
+        let mut p = example_project("T");
+        let opts = ExportOptions { layout: Layout::Fastlane, ..Default::default() };
+        let e = plan(&p, &ExportOptions { sizes: Some(vec!["play-phone".into(), "play-phone-hd".into()]), ..opts.clone() }).unwrap_err().to_string();
+        assert!(e.contains("would both be written to fastlane/metadata/android/en-US/images/phoneScreenshots/"), "{e}");
+        p.locales = vec!["en".into(), "en-NZ".into()];
+        let e = plan(&p, &opts).unwrap_err().to_string();
+        assert!(e.contains("no deliver language folder for locale \"en-NZ\""), "{e}");
+        p.export.locale_map.insert("en-NZ".into(), LocaleNames { app_store: Some("en-AU".into()), play: Some("en-AU".into()) });
+        let names = paths(&plan(&p, &ExportOptions { sizes: Some(vec!["ios-iphone-6.9".into(), "play-feature".into()]), ..opts.clone() }).unwrap());
+        assert!(names.contains(&"fastlane/screenshots/en-AU/ios-iphone-6.9-01-today.png".to_string()), "{names:?}");
+        // Two locales that land in one folder would overwrite each other.
+        p.export.locale_map.insert("en-NZ".into(), LocaleNames { app_store: Some("en-US".into()), play: Some("en-US".into()) });
+        let e = plan(&p, &opts).unwrap_err().to_string();
+        assert!(e.contains("would both be written to"), "{e}");
+        // The default layout is untouched by names.
+        assert!(plan(&p, &ExportOptions::default()).unwrap().iter().all(|j| !j.path.starts_with("fastlane")));
+    }
+
+    #[test]
     fn filters_narrow_the_plan() {
         let p = example_project("T");
         let jobs = plan(
@@ -237,6 +311,7 @@ mod tests {
                 locales: Some(vec!["de".into()]),
                 screens: Some(vec!["insights".into()]),
                 landscape: None,
+                layout: Layout::Folders,
             },
         )
         .unwrap();

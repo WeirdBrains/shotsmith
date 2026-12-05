@@ -8,11 +8,11 @@ shotsmith\-render \- Render every screen at every store size into PNG files
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
 .SH SYNOPSIS
-\fBshotsmith\-render\fR [\fB\-o\fR|\fB\-\-out\fR] [\fB\-s\fR|\fB\-\-size\fR] [\fB\-l\fR|\fB\-\-locale\fR] [\fB\-\-screen\fR] [\fB\-\-landscape\fR] [\fB\-j\fR|\fB\-\-jobs\fR] [\fB\-\-dry\-run\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIPROJECT\fR> 
+\fBshotsmith\-render\fR [\fB\-o\fR|\fB\-\-out\fR] [\fB\-s\fR|\fB\-\-size\fR] [\fB\-l\fR|\fB\-\-locale\fR] [\fB\-\-screen\fR] [\fB\-\-layout\fR] [\fB\-\-landscape\fR] [\fB\-j\fR|\fB\-\-jobs\fR] [\fB\-\-dry\-run\fR] [\fB\-q\fR|\fB\-\-quiet\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIPROJECT\fR> 
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
 .SH DESCRIPTION
-Renders every screen of a project at every selected store size and locale, and writes opaque RGB PNG files into OUT/STORE/SIZE/LOCALE/NN\-SCREEN.png. Without \-\-size the project\*(Aqs export sizes are used, or the default set (iPhone 6.9 and 6.5 inch, iPad 13 inch, Play phone, Play 7 and 10 inch tablets, Play feature graphic). Output is deterministic: the same project and version give identical files.
+Renders every screen of a project at every selected store size and locale, and writes opaque RGB PNG files into OUT/STORE/SIZE/LOCALE/NN\-SCREEN.png. Without \-\-size the project\*(Aqs export sizes are used, or the default set (iPhone 6.9 and 6.5 inch, iPad 13 inch, Play phone, Play 7 and 10 inch tablets, Play feature graphic). With \-\-layout fastlane the files go where fastlane\*(Aqs deliver and supply read them (OUT/fastlane/screenshots/LOCALE and OUT/fastlane/metadata/android/LOCALE/images). Output is deterministic: the same project and version give identical files.
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
 .SH OPTIONS
@@ -28,6 +28,9 @@ Only these locales (repeat or comma\-separate). Default: every locale in the pro
 .TP
 \fB\-\-screen\fR \fI<ID>\fR
 Only these screen ids (repeat or comma\-separate). Default: every screen
+.TP
+\fB\-\-layout\fR \fI<LAYOUT>\fR [default: folders]
+Folder layout: folders (OUT/STORE/SIZE/LOCALE, the default) or fastlane (OUT/fastlane/screenshots for deliver, OUT/fastlane/metadata/android for supply)
 .TP
 \fB\-\-landscape\fR
 Render portrait sizes in landscape (the Play feature graphic and Mac sizes are always landscape)
@@ -73,6 +76,7 @@ Rendered images, for example app\-store/ios\-iphone\-6.9/en/01\-today.png.
 shotsmith render my\-listing
 shotsmith render my\-listing/shotsmith.json \-\-size play\-feature,ios\-iphone\-6.9 \-\-locale de
 shotsmith render my\-listing \-\-dry\-run
+shotsmith render my\-listing \-\-layout fastlane \-\-out ~/src/myapp
 .fi
 .SH SEE ALSO
 https://github.com/WeirdBrains/shotsmith

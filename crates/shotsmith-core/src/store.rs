@@ -114,10 +114,12 @@ pub struct Found {
     pub group: PathBuf,
 }
 
-/// Finds the images in an output folder in Shotsmith's layout, `STORE/SIZE/LOCALE/*.png|jpg`.
+/// Finds the images in an output folder, in Shotsmith's layout (`STORE/SIZE/LOCALE/*.png|jpg`) and in the
+/// fastlane layout (`fastlane/screenshots/LOCALE` and `fastlane/metadata/android/LOCALE/images`).
 /// Folders that are not a known size are reported.
 pub fn find_images(dir: &Path, issues: &mut Vec<Issue>) -> Result<Vec<Found>> {
     let mut out = Vec::new();
+    find_fastlane(&dir.join("fastlane"), &mut out, issues)?;
     for store in [Store::AppStore, Store::PlayStore] {
         let sdir = dir.join(store.dir());
         if !sdir.is_dir() {
@@ -140,6 +142,51 @@ pub fn find_images(dir: &Path, issues: &mut Vec<Issue>) -> Result<Vec<Found>> {
         }
     }
     Ok(out)
+}
+
+/// The size `deliver` takes an image of this pixel size for: it goes by the pixel size alone.
+fn deliver_size(width: u32, height: u32) -> Option<&'static SizeSpec> {
+    sizes::CATALOG
+        .iter()
+        .filter(|s| s.store == Store::AppStore)
+        .find(|s| apple_accepted(s).iter().any(|&(w, h)| (w, h) == (width, height) || (h, w) == (width, height)))
+}
+
+fn find_fastlane(root: &Path, out: &mut Vec<Found>, issues: &mut Vec<Issue>) -> Result<()> {
+    let shots = root.join("screenshots");
+    if shots.is_dir() {
+        for locale_dir in sorted_dirs(&shots)? {
+            for f in sorted_images(&locale_dir)? {
+                let (w, h, _) = image_info(&f)?;
+                match deliver_size(w, h) {
+                    Some(size) => out.push(Found { path: f, size, group: locale_dir.clone() }),
+                    None => issues.push(Issue {
+                        severity: Severity::Error,
+                        message: format!("{}: {w} x {h} is not a size deliver recognizes for any device; it would be rejected", f.display()),
+                    }),
+                }
+            }
+        }
+    }
+    let android = root.join("metadata/android");
+    if android.is_dir() {
+        for locale_dir in sorted_dirs(&android)? {
+            let images = locale_dir.join("images");
+            for (folder, id) in
+                [("phoneScreenshots", "play-phone"), ("sevenInchScreenshots", "play-tablet-7"), ("tenInchScreenshots", "play-tablet-10")]
+            {
+                let size = sizes::find(id).expect("catalog size");
+                for f in sorted_images(&images.join(folder))? {
+                    out.push(Found { path: f, size, group: images.join(folder) });
+                }
+            }
+            let feature = sizes::find("play-feature").expect("catalog size");
+            for f in sorted_images(&images)?.into_iter().filter(|f| f.file_stem().is_some_and(|s| s.eq_ignore_ascii_case("featureGraphic"))) {
+                out.push(Found { path: f, size: feature, group: images.clone() });
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Checks images: each one's pixel size, alpha and file size, and the count in each group.
@@ -205,6 +252,9 @@ fn sorted_dirs(dir: &Path) -> Result<Vec<PathBuf>> {
 
 /// The PNG and JPEG files in `dir`, sorted by name.
 pub fn sorted_images(dir: &Path) -> Result<Vec<PathBuf>> {
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
     let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
         .map_err(|e| Error::io(dir, e))?
         .filter_map(|e| e.ok())
@@ -251,6 +301,28 @@ mod tests {
         assert!(check_count(phone, 9).unwrap().contains("at most 8"));
         assert!(check_count(tablet, 3).unwrap().contains("at least 4"));
         assert!(check_count(feature, 2).unwrap().contains("at most 1"));
+    }
+
+    #[test]
+    fn fastlane_folders_are_checked() {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path().join("fastlane");
+        let ios = root.join("screenshots/en-US");
+        let play = root.join("metadata/android/en-US/images");
+        std::fs::create_dir_all(ios.clone()).unwrap();
+        std::fs::create_dir_all(play.join("phoneScreenshots")).unwrap();
+        image::RgbImage::new(1320, 2868).save(ios.join("ios-iphone-6.9-01-a.png")).unwrap();
+        image::RgbImage::new(1000, 1000).save(ios.join("odd.png")).unwrap();
+        image::RgbImage::new(1080, 1920).save(play.join("phoneScreenshots/01-a.png")).unwrap();
+        image::RgbImage::new(1024, 500).save(play.join("featureGraphic.png")).unwrap();
+        let mut issues = Vec::new();
+        let found = find_images(t.path(), &mut issues).unwrap();
+        assert_eq!(found.len(), 3);
+        assert!(issues[0].message.contains("odd.png: 1000 x 1000 is not a size deliver recognizes"), "{issues:?}");
+        let issues = check_images(&found).unwrap();
+        // One phone screenshot is under Play's minimum of two; nothing else is wrong.
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert!(issues[0].message.contains("1 image; Google Play needs at least 2"), "{issues:?}");
     }
 
     #[test]
