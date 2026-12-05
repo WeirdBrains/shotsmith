@@ -158,7 +158,7 @@ mod tests {
     use crate::scaffold::example_project;
 
     fn paths(jobs: &[Job]) -> Vec<String> {
-        jobs.iter().map(|j| j.path.to_string_lossy().into_owned()).collect()
+        jobs.iter().map(|j| j.path.to_string_lossy().replace('\\', "/")).collect()
     }
 
     #[test]
