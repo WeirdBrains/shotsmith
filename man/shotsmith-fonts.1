@@ -1,0 +1,36 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH shotsmith-fonts 1  "shotsmith-fonts 0.1.0" 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH NAME
+shotsmith\-fonts \- List the recommended fonts for scripts the bundled font does not cover
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH SYNOPSIS
+\fBshotsmith\-fonts\fR [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] [\fIPROJECT\fR] 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH DESCRIPTION
+Lists the font packs Shotsmith can download for Arabic, Hebrew, Devanagari, Bengali, Tamil, Thai, Japanese, Korean and Chinese text (Noto Sans, SIL Open Font License 1.1): the scripts each covers, its download size and license. With a PROJECT it also shows which packs are installed and which the project\*(Aqs text needs. Nothing is downloaded; see add\-font.
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH OPTIONS
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+[\fIPROJECT\fR]
+A project file or directory, to show what it has and needs
+.SH EXIT STATUS
+0 on success, 1 if the command failed (the reason is printed to standard error), 2 on a usage error.
+.SH EXAMPLES
+.nf
+shotsmith fonts
+shotsmith fonts my\-listing
+.fi
+.SH SEE ALSO
+https://github.com/WeirdBrains/shotsmith

@@ -746,6 +746,14 @@ impl Localized {
         }
     }
 
+    /// Every string, whatever its locale.
+    pub fn texts(&self) -> Vec<&str> {
+        match self {
+            Localized::All(s) => vec![s.as_str()],
+            Localized::ByLocale(m) => m.values().map(String::as_str).collect(),
+        }
+    }
+
     /// True when there is no text at all.
     pub fn is_empty(&self) -> bool {
         match self {

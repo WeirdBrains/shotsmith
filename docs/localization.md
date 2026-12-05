@@ -120,5 +120,34 @@ Play); see [Export](export.md#fastlane-layout).
 
 ## Fonts and scripts
 
-The bundled font covers Latin, Greek and Cyrillic. For other scripts add a font to the project's `fonts` and
-set `family` in the template's text styles. See [Rendering](rendering.md).
+The bundled font covers Latin, Greek and Cyrillic. Characters it lacks are drawn with any other font the
+project loads that has them, and a render notes the script of characters no loaded font covers, with the
+packs that would (`recommended fonts: arabic`).
+
+Shotsmith can download those fonts into the project, only when you ask:
+
+```sh
+shotsmith fonts my-listing              # the packs, what they cover, size, license; marks what the text needs
+shotsmith add-font my-listing arabic    # downloads into assets/fonts and adds the files to the project's fonts
+shotsmith add-font my-listing jp --mirror ~/fonts   # from a folder, with no network
+```
+
+The editor's **Recommended fonts...** button (Project section, under Fonts) opens a window does the same with a Download button per pack.
+
+| Pack | Covers | Download |
+|---|---|---|
+| `arabic` | Arabic, Persian, Urdu | 0.5 MB |
+| `hebrew` | Hebrew | 0.1 MB |
+| `devanagari` | Hindi, Marathi, Nepali | 0.5 MB |
+| `bengali` | Bengali | 0.3 MB |
+| `tamil` | Tamil | 0.2 MB |
+| `thai` | Thai | 0.1 MB |
+| `jp`, `kr`, `sc`, `tc` | Japanese; Korean; Simplified and Traditional Chinese (Han characters are drawn per region, so pick the one for the language) | 9 to 17 MB each |
+
+All are Noto Sans (regular and bold) under the SIL Open Font License 1.1, taken from the Noto project's
+repositories at pinned commits. Each file is checked against a SHA-256 sum built into Shotsmith, and
+nothing is saved unless every file matches. Next to the fonts Shotsmith saves the license text and writes
+`assets/fonts/NOTICE.md`: the copyright line, license, source repository and the URL and checksum of every
+file, so the project (and anyone it is shared with) has the license that comes with the fonts. Downloads
+use `curl`; the fonts are never bundled into Shotsmith or fetched at render time. Commit `assets/fonts` with
+the project so renders do not depend on the network.

@@ -103,7 +103,7 @@ Text styles (font, weight, size, color, alignment, line height) and the layout a
 - **Project**: name, default locale, locales (add and remove; removing deletes that locale's text;
   **Translations…** opens a grid of every string by locale with text export and import, see
   [Localization](localization.md#translating-text-export-and-import)),
-  fonts (add a TTF or OTF file, which is copied into `assets/fonts`), and the default export sizes and
+  fonts (add a TTF or OTF file, which is copied into `assets/fonts`, or open **Recommended fonts**, which downloads Noto Sans packs on request: see [Localization](localization.md#fonts-and-scripts)), and the default export sizes and
   orientation.
 
 Lengths are in design units, 1/1000 of the canvas width, as everywhere in Shotsmith.

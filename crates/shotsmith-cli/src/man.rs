@@ -40,6 +40,8 @@ fn examples(name: &str) -> &'static str {
         "import-text" => {
             "shotsmith import\\-text my\\-listing text.csv\nshotsmith import\\-text my\\-listing fr.json \\-\\-locale fr \\-\\-dry\\-run"
         }
+        "fonts" => "shotsmith fonts\nshotsmith fonts my\\-listing",
+        "add-font" => "shotsmith add\\-font my\\-listing arabic\nshotsmith add\\-font my\\-listing jp \\-\\-mirror ~/fonts",
         "check" => "shotsmith check out\nshotsmith check out \\-\\-strict",
         "sizes" => "shotsmith sizes \\-\\-store play\\-store\nshotsmith sizes \\-\\-json",
         _ => "",

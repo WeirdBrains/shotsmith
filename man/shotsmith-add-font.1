@@ -1,0 +1,42 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH shotsmith-add-font 1  "shotsmith-add-font 0.1.0" 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH NAME
+shotsmith\-add\-font \- Download recommended fonts into a project (opt\-in)
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH SYNOPSIS
+\fBshotsmith\-add\-font\fR [\fB\-\-mirror\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIPROJECT\fR> <\fIPACK\fR> 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH DESCRIPTION
+Downloads the named font packs (see the fonts command) into PROJECT/assets/fonts, checks each file against the checksum pinned in Shotsmith, saves the font\*(Aqs license next to it, records the source and license in assets/fonts/NOTICE.md and adds the files to the project\*(Aqs fonts, so text in that script renders instead of showing missing glyphs. Nothing is saved unless every download matches. Downloads use curl; with \-\-mirror DIR the files are read from a folder instead (offline machines), named as in assets/fonts.
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH OPTIONS
+.TP
+\fB\-\-mirror\fR \fI<DIR>\fR
+Read the files from this folder instead of downloading them
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.TP
+<\fIPROJECT\fR>
+The project file, or a directory containing shotsmith.json
+.TP
+<\fIPACK\fR>
+Pack ids (see `shotsmith fonts`), for example arabic or jp
+.SH EXIT STATUS
+0 on success, 1 if the command failed (the reason is printed to standard error), 2 on a usage error.
+.SH EXAMPLES
+.nf
+shotsmith add\-font my\-listing arabic
+shotsmith add\-font my\-listing jp \-\-mirror ~/fonts
+.fi
+.SH SEE ALSO
+https://github.com/WeirdBrains/shotsmith

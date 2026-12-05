@@ -26,6 +26,8 @@ enum Ask {
     GroupShot(Option<usize>),
     /// Open the translations window.
     Translations,
+    /// Open the recommended fonts window.
+    Fonts,
     /// The current screen's own screenshot in the canvas locale.
     LocaleScreenshot,
 }
@@ -110,6 +112,7 @@ fn answer(ed: &mut Editor, a: Ask) {
         }
         Ask::FrameWindow => ed.frame_window.open = true,
         Ask::Translations => ed.text_window.open = true,
+        Ask::Fonts => ed.fonts_window.open = true,
         Ask::LocaleScreenshot => {
             let locale = ed.locale.clone();
             let files = ed.dialogs.pick_images(&format!("Choose the {locale} screenshot"), start.as_deref(), false);
@@ -792,6 +795,9 @@ fn project(ui: &mut Ui, p: &mut Project, new_locale: &mut String, asks: &mut Vec
     }
     if ui.button("Add font\u{2026}").clicked() {
         asks.push(Ask::Font);
+    }
+    if ui.button("Recommended fonts\u{2026}").clicked() {
+        asks.push(Ask::Fonts);
     }
     ui.label(egui::RichText::new("System fonts are never used, so exports look the same everywhere.").weak().small());
     ui.label(egui::RichText::new("Default export").strong());

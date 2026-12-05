@@ -56,7 +56,8 @@ The guides are in [docs/](docs/README.md): the [project format](docs/project-for
 
 Shotsmith bundles Inter (SIL Open Font License 1.1, see
 [the license](crates/shotsmith-core/fonts/Inter-OFL.txt)). It never reads system fonts, so output is the
-same on every machine. A project can add its own fonts.
+same on every machine. A project can add its own fonts, and `shotsmith add-font` can download Noto Sans for
+Arabic, Hebrew, Indic, Thai, Japanese, Korean and Chinese text on request (nothing is downloaded otherwise).
 
 ## License
 

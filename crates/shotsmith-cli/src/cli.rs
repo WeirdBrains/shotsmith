@@ -55,6 +55,17 @@ pub enum Command {
         long_about = "Reads a file written by export-text (or edited by a translator) and sets each string it has. Empty cells are skipped, so a partial translation never removes text. Locales the project does not have yet are added. Keys that match no screen are listed and ignored. A flat JSON file (key to text) needs --locale. The project file is rewritten unless --dry-run is given."
     )]
     ImportText(ImportTextArgs),
+    /// List the recommended fonts for scripts the bundled font does not cover.
+    #[command(
+        long_about = "Lists the font packs Shotsmith can download for Arabic, Hebrew, Devanagari, Bengali, Tamil, Thai, Japanese, Korean and Chinese text (Noto Sans, SIL Open Font License 1.1): the scripts each covers, its download size and license. With a PROJECT it also shows which packs are installed and which the project's text needs. Nothing is downloaded; see add-font."
+    )]
+    Fonts(FontsArgs),
+    /// Download recommended fonts into a project (opt-in).
+    #[command(
+        name = "add-font",
+        long_about = "Downloads the named font packs (see the fonts command) into PROJECT/assets/fonts, checks each file against the checksum pinned in Shotsmith, saves the font's license next to it, records the source and license in assets/fonts/NOTICE.md and adds the files to the project's fonts, so text in that script renders instead of showing missing glyphs. Nothing is saved unless every download matches. Downloads use curl; with --mirror DIR the files are read from a folder instead (offline machines), named as in assets/fonts."
+    )]
+    AddFont(AddFontArgs),
     /// Check rendered images against the stores' limits.
     #[command(
         long_about = "Checks a folder written by render (OUT/STORE/SIZE/LOCALE/*.png) against what App Store Connect and Google Play accept: the pixel size for each device, no alpha channel, file size (Play: 8 MB, feature graphic 15 MB) and how many images each device and locale has (App Store 1 to 10, Play phone 2 to 8, Play tablets 4 to 8, one feature graphic). Wrong sizes, alpha and oversize files are errors and make the command fail; a count outside the limits is a warning, which fails it too with --strict."
@@ -168,6 +179,26 @@ pub struct ImportTextArgs {
     /// Report what would change without writing the project file.
     #[arg(long)]
     pub dry_run: bool,
+}
+
+/// Arguments of `fonts`.
+#[derive(Args, Debug)]
+pub struct FontsArgs {
+    /// A project file or directory, to show what it has and needs.
+    pub project: Option<PathBuf>,
+}
+
+/// Arguments of `add-font`.
+#[derive(Args, Debug)]
+pub struct AddFontArgs {
+    /// The project file, or a directory containing shotsmith.json.
+    pub project: PathBuf,
+    /// Pack ids (see `shotsmith fonts`), for example arabic or jp.
+    #[arg(required = true, value_name = "PACK")]
+    pub packs: Vec<String>,
+    /// Read the files from this folder instead of downloading them.
+    #[arg(long, value_name = "DIR")]
+    pub mirror: Option<PathBuf>,
 }
 
 /// Arguments of `check`.

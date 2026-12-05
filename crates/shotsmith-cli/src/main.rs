@@ -9,12 +9,13 @@ use std::process::ExitCode;
 use clap::Parser;
 use shotsmith_core::export::{self, ExportOptions};
 use shotsmith_core::fastlane::Layout;
+use shotsmith_core::fonts;
 use shotsmith_core::project::{PROJECT_FILE, Project, Severity};
 use shotsmith_core::sizes::{self, SizeSpec, Store};
 use shotsmith_core::strings::{self, ExportFilter, Format};
 use shotsmith_core::{Error, scaffold};
 
-use cli::{CheckArgs, Cli, Command, ExportTextArgs, ImportTextArgs, ManArgs, NewArgs, RenderArgs, SizesArgs, ValidateArgs};
+use cli::{AddFontArgs, CheckArgs, Cli, Command, ExportTextArgs, FontsArgs, ImportTextArgs, ManArgs, NewArgs, RenderArgs, SizesArgs, ValidateArgs};
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -26,6 +27,8 @@ fn main() -> ExitCode {
         Command::ExportText(a) => export_text(a),
         Command::ImportText(a) => import_text(a),
         Command::Check(a) => check(a),
+        Command::Fonts(a) => fonts(a),
+        Command::AddFont(a) => add_font(a),
         Command::Man(a) => write_man(a),
     };
     match result {
@@ -113,6 +116,52 @@ fn validate(a: ValidateArgs) -> Result<ExitCode, Error> {
         return Ok(ExitCode::from(1));
     }
     println!("ok: {} screens, {} locales ({warnings} warnings)", project.screens.len(), project.export_locales().len());
+    Ok(ExitCode::SUCCESS)
+}
+
+fn fonts(a: FontsArgs) -> Result<ExitCode, Error> {
+    let project = a.project.as_ref().map(|p| Project::load(&project_file(p))).transpose()?;
+    let needed = project.as_ref().map(|(p, _)| fonts::scripts_needed(p)).unwrap_or_default();
+    println!("{:<11} {:<22} {:<30} {:<9} INSTALLED", "ID", "FAMILY", "SCRIPTS", "DOWNLOAD");
+    for p in fonts::PACKS {
+        let names: Vec<&str> = p.scripts.iter().map(|s| s.name()).collect();
+        let have = match &project {
+            Some((_, base)) if p.installed(base) => "yes",
+            Some(_) if p.scripts.iter().any(|s| needed.contains(s)) => "needed",
+            _ => "",
+        };
+        println!("{:<11} {:<22} {:<30} {:<9} {have}", p.id, p.family, names.join(", "), format!("{:.1} MB", p.download_bytes() as f64 / 1e6));
+    }
+    let sources: std::collections::BTreeSet<&str> = fonts::PACKS.iter().map(|p| p.source).collect();
+    println!("License: SIL Open Font License 1.1. Sources: {}", sources.into_iter().collect::<Vec<_>>().join(", "));
+    println!("Add one with: shotsmith add-font PROJECT ID");
+    Ok(ExitCode::SUCCESS)
+}
+
+fn add_font(a: AddFontArgs) -> Result<ExitCode, Error> {
+    let file = project_file(&a.project);
+    let (mut project, base) = Project::load(&file)?;
+    let packs: Vec<&fonts::Pack> = a
+        .packs
+        .iter()
+        .map(|id| fonts::find(id).ok_or_else(|| Error::Invalid(format!("no font pack {id:?}; run `shotsmith fonts` to list them"))))
+        .collect::<Result<_, _>>()?;
+    let curl = fonts::Curl;
+    let mirror = a.mirror.clone().map(fonts::Mirror);
+    let fetcher: &dyn fonts::Fetcher = match &mirror {
+        Some(m) => m,
+        None => &curl,
+    };
+    for p in packs {
+        if !p.installed(&base) {
+            eprintln!("shotsmith: downloading {} ({:.1} MB, {}) ...", p.label, p.download_bytes() as f64 / 1e6, p.license.name);
+        }
+        let done = fonts::install(&base, &mut project, p, fetcher)?;
+        let verb = if done.already { "already installed" } else { "installed" };
+        println!("{}: {verb}: {}", p.label, done.fonts.join(", "));
+    }
+    project.save(&file)?;
+    println!("licenses and sources are recorded in {}/{}", fonts::FONT_DIR, fonts::NOTICE);
     Ok(ExitCode::SUCCESS)
 }
 

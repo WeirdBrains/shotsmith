@@ -5,7 +5,7 @@ project, plans the images and calls the core. The editor (planned) uses the same
 
 Man pages, with every flag and environment variable, are in [man/](../man/): `shotsmith(1)`,
 `shotsmith-render(1)`, `shotsmith-new(1)`, `shotsmith-validate(1)`, `shotsmith-sizes(1)`, `shotsmith-export-text(1)`,
-`shotsmith-import-text(1)` and `shotsmith-check(1)`. They are generated
+`shotsmith-import-text(1)`, `shotsmith-check(1)`, `shotsmith-fonts(1)` and `shotsmith-add-font(1)`. They are generated
 from the command definitions (`shotsmith man --out man`, a maintainer command), and a test fails when they
 are out of date.
 
@@ -49,6 +49,17 @@ errors, or warnings with `--strict`.
 Checks rendered images (default folder `out`) against the stores' limits: pixel size for the device,
 no alpha, file size, and the number of images per device and locale ([Export](export.md#store-limits)).
 Exit status 1 for wrong sizes, alpha or oversize files, and for count warnings with `--strict`.
+
+### `shotsmith fonts [PROJECT]`
+
+Lists the recommended font packs (id, family, scripts, download size) and their license. With a project it marks
+the packs already installed and those the project's text needs. Downloads nothing.
+
+### `shotsmith add-font PROJECT PACK...`
+
+Downloads font packs into `assets/fonts`, checks them against their pinned checksums, saves the license and
+`NOTICE.md`, and adds the files to the project's `fonts`. `--mirror DIR` reads the files from a folder instead of
+downloading. See [Localization](localization.md#fonts-and-scripts).
 
 ### `shotsmith sizes`
 

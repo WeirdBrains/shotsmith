@@ -690,7 +690,13 @@ fn text_with_characters_no_font_has_is_noted_with_its_script() {
     p.screens[0].headline = Localized::All("مرحبا بالعالم".into());
     let s = scene_in(dir.path(), &p, "ios-iphone-6.9", "en");
     assert_eq!(s.notes.len(), 1, "{:?}", s.notes);
-    assert!(s.notes[0].starts_with("headline: no glyph in the loaded fonts for ") && s.notes[0].contains("(Arabic)"), "{:?}", s.notes);
+    assert!(
+        s.notes[0].starts_with("headline: no glyph in the loaded fonts for ")
+            && s.notes[0].contains("(Arabic)")
+            && s.notes[0].ends_with("(recommended fonts: arabic)"),
+        "{:?}",
+        s.notes
+    );
 }
 
 #[test]

@@ -8,6 +8,8 @@ pub mod edit;
 pub mod error;
 pub mod export;
 pub mod fastlane;
+pub mod fonts;
+pub mod fonts_catalog;
 pub mod frame;
 pub mod history;
 pub mod layout;

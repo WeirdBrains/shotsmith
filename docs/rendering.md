@@ -75,7 +75,9 @@ Text is shaped with cosmic-text (kerning, ligatures, line breaking, alignment) a
 - The bundled font is **Inter** (SIL Open Font License 1.1) in Regular (400), SemiBold (600), Bold (700) and
   ExtraBold (800); the nearest weight is used for others. Inter covers Latin, Greek and Cyrillic.
 - Add your own fonts under `fonts` in the project file (TTF or OTF, relative paths) and select them with
-  `family`. This is also how you get CJK, Arabic, Hebrew or Indic scripts. A family that is not loaded is an
+  `family`. This is also how you get CJK, Arabic, Hebrew or Indic scripts, and `shotsmith add-font` fetches
+  recommended ones ([Localization](localization.md#fonts-and-scripts)). Characters the bundled font lacks use
+  any other loaded font that has them, so a project font needs no `family` for its script. A family that is not loaded is an
   error that lists the loaded ones.
 - System fonts are never read. Output therefore does not depend on what is installed, and a machine's font
   list never leaks into a render.

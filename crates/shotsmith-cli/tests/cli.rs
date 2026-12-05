@@ -187,7 +187,7 @@ fn version_and_help_work() {
     assert!(s(&v.stdout).starts_with("shotsmith "));
     let h = shotsmith(&["--help"]);
     let t = s(&h.stdout);
-    for c in ["render", "new", "validate", "sizes", "check"] {
+    for c in ["render", "new", "validate", "sizes", "check", "fonts", "add-font"] {
         assert!(t.contains(c), "{c}");
     }
     assert!(!t.lines().any(|l| l.trim_start().starts_with("man ")), "the maintainer command stays hidden");
@@ -295,6 +295,31 @@ fn the_fastlane_layout_renders_and_checks() {
     let bad = shotsmith(&["render", p.to_str().unwrap(), "--out", repo.to_str().unwrap(), "--layout", "nope"]);
     assert_eq!(bad.status.code(), Some(1));
     assert!(s(&bad.stderr).contains("unknown layout"), "{}", s(&bad.stderr));
+}
+
+#[test]
+fn fonts_are_listed_and_a_download_that_does_not_match_is_refused() {
+    let t = tempfile::tempdir().unwrap();
+    let p = t.path().join("p");
+    assert!(shotsmith(&["new", p.to_str().unwrap()]).status.success());
+    let l = shotsmith(&["fonts", p.to_str().unwrap()]);
+    let o = s(&l.stdout);
+    assert!(l.status.success() && o.contains("Noto Sans Arabic") && o.contains("Noto Sans JP") && o.contains("SIL Open Font License 1.1"), "{o}");
+    let unknown = shotsmith(&["add-font", p.to_str().unwrap(), "klingon"]);
+    assert_eq!(unknown.status.code(), Some(1));
+    assert!(s(&unknown.stderr).contains("no font pack"), "{}", s(&unknown.stderr));
+    // A mirror whose file is not the pinned one is refused, and nothing is saved.
+    let mirror = t.path().join("mirror");
+    std::fs::create_dir_all(&mirror).unwrap();
+    for f in ["NotoSansThai-Regular.ttf", "NotoSansThai-Bold.ttf", "NotoSansThai-OFL.txt"] {
+        std::fs::write(mirror.join(f), b"not the font").unwrap();
+    }
+    let bad = shotsmith(&["add-font", p.to_str().unwrap(), "thai", "--mirror", mirror.to_str().unwrap()]);
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(s(&bad.stderr).contains("does not match the pinned checksum"), "{}", s(&bad.stderr));
+    assert!(!p.join("assets/fonts").exists());
+    let missing = shotsmith(&["add-font", p.to_str().unwrap(), "thai", "--mirror", t.path().join("nope").to_str().unwrap()]);
+    assert_eq!(missing.status.code(), Some(1));
 }
 
 #[test]

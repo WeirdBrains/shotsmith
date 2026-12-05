@@ -326,6 +326,98 @@ fn export_can_write_the_fastlane_layout() {
     assert!(out.join("fastlane/metadata/android/en-US/images/phoneScreenshots/01-today.png").is_file());
 }
 
+/// Serves one canned font and one license, whatever the URL.
+struct CannedFonts {
+    font: Vec<u8>,
+}
+
+impl shotsmith_core::fonts::Fetcher for CannedFonts {
+    fn get(&self, _url: &str, name: &str) -> Result<Vec<u8>, String> {
+        Ok(if name.ends_with(".txt") { b"license".to_vec() } else { self.font.clone() })
+    }
+}
+
+fn test_pack() -> &'static shotsmith_core::fonts::Pack {
+    use shotsmith_core::fonts::{File, License, Pack, sha256_hex};
+    let files: &'static [File] = Box::leak(Box::new([File {
+        name: "Test-Regular.ttf",
+        url: "https://example.invalid/t.ttf",
+        sha256: Box::leak(sha256_hex(b"the font").into_boxed_str()),
+        bytes: 8,
+    }]));
+    Box::leak(Box::new(Pack {
+        id: "test",
+        label: "Test Sans",
+        family: "Test Sans",
+        scripts: &[shotsmith_core::scripts::Script::Arabic],
+        files,
+        copyright: "Copyright Test",
+        license: License {
+            name: "OFL",
+            file: "Test-OFL.txt",
+            url: "https://example.invalid/OFL.txt",
+            sha256: Box::leak(sha256_hex(b"license").into_boxed_str()),
+            bytes: 7,
+        },
+        source: "https://example.invalid",
+    }))
+}
+
+#[test]
+fn recommended_fonts_download_only_on_request_and_are_added_to_the_project() {
+    let (_dir, proj, mut h) = opened(ScriptedDialogs::default());
+    h.state_mut().fonts_window.packs = std::slice::from_ref(test_pack());
+    h.state_mut().fonts_window.inline = true;
+    h.state_mut().fonts_window.fetcher = Arc::new(CannedFonts { font: b"the font".to_vec() });
+    settle(&mut h);
+    h.get_by_label("Project").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Project").click();
+    settle(&mut h);
+    h.get_by_label("Recommended fonts\u{2026}").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Recommended fonts\u{2026}").click();
+    settle(&mut h);
+    assert!(h.state().fonts_window.open);
+    assert!(!proj.join("assets/fonts").exists() && h.state().project().unwrap().fonts.is_empty(), "opening the window downloads nothing");
+    h.get_by_label("Download 0.0 MB").click();
+    for _ in 0..100 {
+        if h.state().fonts_window.last.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        h.run();
+    }
+    assert!(matches!(h.state().fonts_window.last, Some(Ok(_))), "{:?}", h.state().fonts_window.last);
+    assert_eq!(h.state().project().unwrap().fonts, ["assets/fonts/Test-Regular.ttf"]);
+    let fonts_dir = h.state().doc.as_ref().unwrap().dir().join("assets/fonts");
+    assert_eq!(std::fs::read(fonts_dir.join("Test-Regular.ttf")).unwrap(), b"the font");
+    assert_eq!(std::fs::read(fonts_dir.join("Test-OFL.txt")).unwrap(), b"license");
+    settle(&mut h);
+    let _ = h.get_by_label("Installed");
+}
+
+#[test]
+fn a_font_download_that_does_not_match_is_refused() {
+    let (_dir, _proj, mut h) = opened(ScriptedDialogs::default());
+    h.state_mut().fonts_window.packs = std::slice::from_ref(test_pack());
+    h.state_mut().fonts_window.inline = true;
+    h.state_mut().fonts_window.fetcher = Arc::new(CannedFonts { font: b"tampered".to_vec() });
+    h.state_mut().fonts_window.open = true;
+    settle(&mut h);
+    h.get_by_label("Download 0.0 MB").click();
+    for _ in 0..100 {
+        if h.state().fonts_window.last.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        h.run();
+    }
+    let Some(Err(e)) = h.state().fonts_window.last.clone() else { panic!("{:?}", h.state().fonts_window.last) };
+    assert!(e.contains("does not match the pinned checksum"), "{e}");
+    assert!(h.state().project().unwrap().fonts.is_empty());
+}
+
 #[test]
 fn save_clears_the_dirty_state_and_writes_the_file() {
     let (_d, proj, mut h) = opened(ScriptedDialogs::default());

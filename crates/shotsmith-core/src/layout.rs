@@ -361,8 +361,10 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
             if other > 0 {
                 names.push("other");
             }
+            let packs = crate::fonts::hint(&scripts);
+            let advice = if packs.is_empty() { String::new() } else { format!(" (recommended fonts: {packs})") };
             notes.push(format!(
-                "{}: no glyph in the loaded fonts for {} characters ({}); add a font that covers them",
+                "{}: no glyph in the loaded fonts for {} characters ({}); add a font that covers them{advice}",
                 role.name(),
                 l.missing.len(),
                 names.join(", ")
