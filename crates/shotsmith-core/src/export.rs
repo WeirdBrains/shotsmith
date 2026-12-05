@@ -111,7 +111,7 @@ pub fn plan(project: &Project, opts: &ExportOptions) -> Result<Vec<Job>> {
                 project.screens[j.screen].id,
                 j.size.id,
                 j.locale,
-                j.path.display()
+                j.path.to_string_lossy().replace('\\', "/")
             )));
         }
     }
