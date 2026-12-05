@@ -257,6 +257,14 @@ fn export_writes_the_same_files_as_the_command_line() {
     let b = h.get_by_role_and_label(Role::Button, "Export");
     b.click();
     settle(&mut h);
+    // Even an inline export hands its result over through a thread, whose start can lag on a busy runner.
+    for _ in 0..200 {
+        if h.state().export.last.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        h.run();
+    }
     let last = h.state().export.last.clone();
     let Some(Ok((n, _))) = last else { panic!("export failed: {last:?}") };
     // One feature graphic (only the first screen renders at it) plus four screens, in two locales.
