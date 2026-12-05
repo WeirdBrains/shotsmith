@@ -90,7 +90,9 @@ Text styles (font, weight, size, color, alignment, line height) and the layout a
   (`phone`, `tablet`, `wide`), each replaceable; and its **group**: up to two more screenshots shown
   with it (add, replace, remove). With a group, the Screenshot section has an **Arrangement** choice:
   overlap, fan or row. Clicking any screenshot in the group selects the screenshot and moves the
-  whole group.
+  whole group. **Panorama** makes this screen and the next ones share one wide background (see the
+  [project format](project-format.md)); the members say which panorama they belong to, and their
+  previews and thumbnails show the neighbors' screenshots reaching across the seams.
 - **Layout**: auto, stack or side; the side layout scale; where the text sits and its margins, gap and
   column width.
 - **Project**: name, default locale, locales (add and remove; removing deletes that locale's text),

@@ -10,7 +10,7 @@ use crate::error::{Error, Result};
 use crate::frame;
 use crate::layout::{self, Context, Outline, Scene, SceneBackground, ShotPlacement};
 use crate::project::{FrameKind, ImageFit, Project, Screen};
-use crate::raster::{self, Rect};
+use crate::raster::{self, Rect, Span};
 use crate::sizes::SizeSpec;
 use crate::text::TextEngine;
 
@@ -60,9 +60,40 @@ impl<'a> Renderer<'a> {
     }
 
     /// Lays out `screen` at an explicit pixel size (for previews and thumbnails).
+    /// In a panorama the background spans every member and the other members' screenshots and text that
+    /// reach into this image are added.
     pub fn scene_sized(&mut self, screen: &Screen, size: &SizeSpec, width: u32, height: u32, locale: &str) -> Result<Scene> {
         let ctx = Context { project: self.project, assets: &self.assets };
-        layout::compute(&ctx, &mut self.text, screen, size, width, height, locale)
+        let mut scene = layout::compute(&ctx, &mut self.text, screen, size, width, height, locale)?;
+        let project = self.project;
+        let me = project.screens.iter().position(|s| s.id == screen.id);
+        let Some((me, range)) = me.and_then(|i| project.panorama_range(i).map(|r| (i, r))) else { return Ok(scene) };
+        let lead = &project.screens[range.start];
+        scene.background = layout::scene_background(&ctx, lead.background.as_ref().unwrap_or(&project.template.background))?;
+        scene.span = Some(Span { x0: (me - range.start) * width as usize, width: range.len() * width as usize });
+        let canvas = Rect { x: 0.0, y: 0.0, w: width as f32, h: height as f32 };
+        for m in range.filter(|&m| m != me) {
+            let member = &project.screens[m];
+            if !member.applies_to(size) {
+                continue;
+            }
+            let other = layout::compute(&ctx, &mut self.text, member, size, width, height, locale)?;
+            let dx = (m as f32 - me as f32) * width as f32;
+            for mut s in other.others.into_iter().chain(other.shot) {
+                s.rect.x += dx;
+                s.screen.x += dx;
+                if reaches(&s, &canvas) {
+                    scene.neighbors.push(s);
+                }
+            }
+            for mut t in other.texts {
+                t.rect.x += dx;
+                if t.rect.x < canvas.w && t.rect.right() > 0.0 {
+                    scene.neighbor_texts.push(t);
+                }
+            }
+        }
+        Ok(scene)
     }
 
     /// Lays out and draws `screen` for `size`.
@@ -75,12 +106,12 @@ impl<'a> Renderer<'a> {
     pub fn draw(&mut self, scene: &mut Scene) -> Result<RgbImage> {
         let mut pm = Pixmap::new(scene.width, scene.height)
             .ok_or_else(|| Error::Render(format!("cannot allocate a {}x{} canvas", scene.width, scene.height)))?;
-        draw_background(&mut pm, &scene.background);
-        for shot in scene.others.iter().chain(&scene.shot) {
+        draw_background(&mut pm, &scene.background, scene.span);
+        for shot in scene.neighbors.iter().chain(&scene.others).chain(&scene.shot) {
             draw_shadow(&mut pm, shot)?;
             draw_shot(&mut pm, shot)?;
         }
-        for t in &mut scene.texts {
+        for t in scene.texts.iter_mut().chain(scene.neighbor_texts.iter_mut()) {
             self.text.draw(&mut t.layout, t.rect.x.round() as i32, t.rect.y.round() as i32, &mut pm);
         }
         Ok(flatten(&pm))
@@ -103,14 +134,22 @@ pub fn preview_dims(size: &SizeSpec, landscape: bool, scale: f32) -> (u32, u32) 
     (((w as f32 * s).round() as u32).max(1), ((h as f32 * s).round() as u32).max(1))
 }
 
-fn draw_background(pm: &mut Pixmap, bg: &SceneBackground) {
+/// True when a placement, tilted and with its shadow, can touch `canvas`.
+fn reaches(s: &ShotPlacement, canvas: &Rect) -> bool {
+    let (cx, cy) = s.rect.center();
+    let reach = s.rect.w.hypot(s.rect.h) / 2.0 + s.shadow.dx.abs().max(s.shadow.dy.abs()) + 3.0 * s.shadow.sigma;
+    cx + reach > canvas.x && cx - reach < canvas.right() && cy + reach > canvas.y && cy - reach < canvas.bottom()
+}
+
+fn draw_background(pm: &mut Pixmap, bg: &SceneBackground, span: Option<raster::Span>) {
+    let span = span.unwrap_or(raster::Span { x0: 0, width: pm.width() as usize });
     match bg {
         SceneBackground::Solid(c) => raster::fill_solid(pm, *c),
-        SceneBackground::Linear { angle, stops } => raster::fill_linear_gradient(pm, *angle, stops),
-        SceneBackground::Radial { center, radius, stops } => raster::fill_radial_gradient(pm, center.0, center.1, *radius, stops),
+        SceneBackground::Linear { angle, stops } => raster::fill_linear_gradient_span(pm, *angle, stops, span),
+        SceneBackground::Radial { center, radius, stops } => raster::fill_radial_gradient_span(pm, center.0, center.1, *radius, stops, span),
         SceneBackground::Image { image, fit, dim, color } => {
             raster::fill_solid(pm, *color);
-            let (cw, ch) = (pm.width() as f32, pm.height() as f32);
+            let (cw, ch) = (span.width as f32, pm.height() as f32);
             let (iw, ih) = (image.width() as f32, image.height() as f32);
             let scale = match fit {
                 ImageFit::Cover => (cw / iw).max(ch / ih),
@@ -119,7 +158,7 @@ fn draw_background(pm: &mut Pixmap, bg: &SceneBackground) {
             let (tw, th) = ((iw * scale).round().max(1.0) as u32, (ih * scale).round().max(1.0) as u32);
             let scaled: RgbaImage = raster::resize(image, tw, th);
             if let Some(src) = raster::pixmap_from_image(&scaled) {
-                let x = ((cw - tw as f32) / 2.0).round() as i32;
+                let x = ((cw - tw as f32) / 2.0).round() as i32 - span.x0 as i32;
                 let y = ((ch - th as f32) / 2.0).round() as i32;
                 pm.draw_pixmap(x, y, src.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
             }

@@ -124,6 +124,12 @@ weights use the nearest. `align` is `left`, `center` or `right`.
   right; one goes right. The group is fitted into the area one screenshot would use, and `offset`,
   `scale` and `rotation` move, size and tilt the whole group about the main screenshot. A group entry
   with no screenshot for a size is left out at that size (validation warns).
+- `panorama`: the number of screens, starting with this one, that share one continuous canvas (1 to 5;
+  default 1, an ordinary screen). The first screen's background (or the template's) is drawn once across
+  all of them, so a gradient or image flows from one store image into the next, and a screenshot or text
+  moved across a seam (with `offset_x`) appears on both sides. Each member keeps its own screenshot and
+  text. A panorama must not run past the last screen or contain another panorama; a member's own
+  background is ignored (validation warns).
 - `headline`, `subtitle`: a plain string (same in every locale) or a map from locale to text. See
   [localization](localization.md).
 - `background`, `shot`: optional overrides of the template. `shot` overrides field by field (a `frame`

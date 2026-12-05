@@ -10,7 +10,7 @@ use crate::color::Color;
 use crate::error::{Error, Result};
 use crate::frame::{self, FramePlacement};
 use crate::project::{Arrangement, Background, Bleed, FrameKind, ImageFit, LayoutKind, Project, Screen, ShotStyle, Stop, TextPosition, TextStyle};
-use crate::raster::Rect;
+use crate::raster::{Rect, Span};
 use crate::sizes::SizeSpec;
 use crate::text::{TextEngine, TextLayout, TextSpec};
 
@@ -116,6 +116,13 @@ pub struct Scene {
     pub others: Vec<ShotPlacement>,
     /// Text, headline first.
     pub texts: Vec<TextPlacement>,
+    /// In a panorama, the slice of the wide canvas this image shows (the background spans the whole width).
+    pub span: Option<Span>,
+    /// In a panorama, the other members' screenshots and text that reach into this image, already moved
+    /// into its coordinates. Not part of the outline: they belong to other screens.
+    pub neighbors: Vec<ShotPlacement>,
+    /// See `neighbors`.
+    pub neighbor_texts: Vec<TextPlacement>,
 }
 
 /// The geometry of a scene without the images and shaped text: cheap to copy and to send between threads.
@@ -186,7 +193,8 @@ fn text_spec(text: &str, style: &TextStyle, u: f32) -> TextSpec {
     }
 }
 
-fn scene_background(ctx: &Context<'_>, bg: &Background) -> Result<SceneBackground> {
+/// The background with its image loaded.
+pub fn scene_background(ctx: &Context<'_>, bg: &Background) -> Result<SceneBackground> {
     Ok(match bg {
         Background::Solid { color } => SceneBackground::Solid(*color),
         Background::Linear { angle, stops } => SceneBackground::Linear { angle: *angle, stops: stops.clone() },
@@ -319,7 +327,18 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
         placed.push(finish(p, &style, rect, style.rotation + b.rotation, u, style.scale * b.h / boxes[0].h));
     }
     let shot = placed.remove(0);
-    Ok(Scene { width, height, unit: u, background, shot: Some(shot), others: placed, texts })
+    Ok(Scene {
+        width,
+        height,
+        unit: u,
+        background,
+        shot: Some(shot),
+        others: placed,
+        texts,
+        span: None,
+        neighbors: Vec::new(),
+        neighbor_texts: Vec::new(),
+    })
 }
 
 /// One screenshot of a scene with its frame resolved.

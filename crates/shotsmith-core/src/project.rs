@@ -715,7 +715,22 @@ pub struct Screen {
     /// Sizes this screen renders at: size ids, classes or stores. Absent means every size that is not opt-in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sizes: Option<Vec<String>>,
+    /// Number of screens, starting with this one, that share one continuous canvas (a panorama across
+    /// adjacent store images). `1`, the default, is an ordinary screen.
+    #[serde(default = "one_screen", skip_serializing_if = "is_one_screen")]
+    pub panorama: u32,
 }
+
+fn one_screen() -> u32 {
+    1
+}
+
+fn is_one_screen(n: &u32) -> bool {
+    *n == 1
+}
+
+/// The most screens one panorama can span.
+pub const MAX_PANORAMA: u32 = 5;
 
 impl Screen {
     /// A screen with one screenshot for every size and no text.
@@ -730,6 +745,7 @@ impl Screen {
             shot: None,
             text: None,
             sizes: None,
+            panorama: 1,
         }
     }
 
@@ -882,6 +898,18 @@ impl Project {
         paths
     }
 
+    /// The screens sharing a canvas with screen `i` when it is part of a panorama: the leader's index up to
+    /// the last member, clamped to the project.
+    pub fn panorama_range(&self, i: usize) -> Option<std::ops::Range<usize>> {
+        if i >= self.screens.len() {
+            return None;
+        }
+        (0..=i).rev().find_map(|l| {
+            let n = self.screens[l].panorama.max(1) as usize;
+            (n > 1 && l + n > i).then(|| l..(l + n).min(self.screens.len()))
+        })
+    }
+
     /// Checks the project. Pass the project directory to also check that asset files exist.
     pub fn validate(&self, base_dir: Option<&Path>) -> Vec<Issue> {
         let mut out = Vec::new();
@@ -983,6 +1011,24 @@ impl Project {
             }
             if s.headline.is_empty() && s.subtitle.is_empty() {
                 warn(&mut out, format!("{at}: no headline or subtitle"));
+            }
+            if !(1..=MAX_PANORAMA).contains(&s.panorama) {
+                err(&mut out, format!("{at}: panorama must be between 1 and {MAX_PANORAMA} screens"));
+            } else if s.panorama > 1 {
+                if i + s.panorama as usize > self.screens.len() {
+                    err(&mut out, format!("{at}: panorama of {} screens runs past the last screen", s.panorama));
+                }
+                for m in (i + 1..i + s.panorama as usize).filter_map(|m| self.screens.get(m)) {
+                    if m.panorama > 1 {
+                        err(&mut out, format!("{at}: screen {:?} is inside this panorama and cannot start another", m.id));
+                    }
+                    if m.background.is_some() {
+                        warn(
+                            &mut out,
+                            format!("{at}: screen {:?} has its own background, which a panorama ignores (the first screen's is used)", m.id),
+                        );
+                    }
+                }
             }
             for locale in self.export_locales() {
                 if !s.headline.is_empty() && !s.headline.has(&locale) {
@@ -1186,6 +1232,7 @@ mod tests {
             shot: None,
             text: None,
             sizes: None,
+            panorama: 1,
         });
         p
     }

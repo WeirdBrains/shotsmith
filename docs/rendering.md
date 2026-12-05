@@ -44,6 +44,15 @@ Text is laid out first with its font sizes and gap multiplied by `text.scale`; t
 screenshot's offset, `text.offset_x` and `text.offset_y` move the text without changing where the
 screenshot goes.
 
+## Panoramas
+
+In a panorama (`panorama` on a screen) every member is laid out on its own canvas as usual, and then
+drawn as one slice of a canvas as wide as all members together. The background, including gradient
+dither, is computed over the wide canvas, so the slices join without a visible seam. Screenshots and
+text of the other members that reach into a slice are drawn there too, in the same order, so a device
+straddling the seam is cut exactly at the edge. Stores show the images side by side in order, which is
+what makes the effect work; keep the screens in that order when exporting.
+
 ## Drawing order
 
 1. Background: solid, linear or radial gradient, or image.

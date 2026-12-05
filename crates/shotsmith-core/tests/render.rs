@@ -35,6 +35,7 @@ fn fixture() -> (tempfile::TempDir, Project) {
         shot: None,
         text: None,
         sizes: Some(vec!["app-store".into(), "play-store".into()]),
+        panorama: 1,
     });
     (dir, p)
 }
@@ -480,4 +481,51 @@ fn group_screenshots_sit_behind_and_beside_the_main_one() {
     p.screens[0].group[1] = ScreenshotRef::ByClass([("tablet".to_string(), "assets/right.png".to_string())].into_iter().collect());
     assert_eq!(outline(dir.path(), &p, "ios-iphone-6.9").others.len(), 1);
     assert!(p.validate(Some(dir.path())).iter().any(|i| i.message.contains("left out")));
+}
+
+#[test]
+fn a_panorama_shares_one_background_and_screenshots_cross_the_seam() {
+    let (dir, mut p) = fixture();
+    RgbaImage::from_pixel(400, 800, Rgba([0, 255, 0, 255])).save(dir.path().join("assets/two.png")).unwrap();
+    p.screens[0].sizes = None;
+    p.screens.push(Screen::new("two", "assets/two.png"));
+    p.template.background =
+        Background::Linear { angle: 90.0, stops: vec![Stop { at: 0.0, color: Color::rgb(0, 0, 0) }, Stop { at: 1.0, color: Color::WHITE }] };
+    let size = "ios-iphone-6.9";
+    let (w, y) = (1320, 20);
+    let alone = render(dir.path(), &p, size, "en");
+    p.screens[0].panorama = 2;
+    let errors: Vec<_> = p.validate(Some(dir.path())).into_iter().filter(|i| i.severity == Severity::Error).collect();
+    assert!(errors.is_empty(), "{errors:?}");
+    let a = render(dir.path(), &p, size, "en");
+    let b = {
+        let mut r = Renderer::new(&p, Arc::new(Assets::new(dir.path()))).unwrap();
+        r.render(&p.screens[1], sizes::find(size).unwrap(), "en", false).unwrap()
+    };
+    let near = |x: [u8; 3], y: [u8; 3]| x.iter().zip(y).all(|(a, b)| (i16::from(*a) - i16::from(b)).abs() <= 3);
+    assert!(px(&alone, w - 1, y)[0] > 240, "alone, the gradient ends white at the right edge");
+    assert!(px(&a, w - 1, y)[0] < 140 && px(&a, w - 1, y)[0] > 115, "in a panorama it reaches mid grey at the seam");
+    assert!(near(px(&a, w - 1, y), px(&b, 0, y)), "continuous across the seam: {:?} {:?}", px(&a, w - 1, y), px(&b, 0, y));
+    assert!(px(&b, w - 1, y)[0] > 240);
+
+    // Move the first screenshot onto the seam: it shows on both images.
+    p.screens[0].shot = Some(ShotOverride { offset_x: Some(500.0), ..Default::default() });
+    let o = outline(dir.path(), &p, size);
+    let (r, _) = o.shot.unwrap();
+    assert!(r.x < w as f32 && r.right() > w as f32, "{r:?}");
+    let cy = r.center().1 as u32;
+    let a = render(dir.path(), &p, size, "en");
+    let mut rr = Renderer::new(&p, Arc::new(Assets::new(dir.path()))).unwrap();
+    let scene = rr.scene(&p.screens[1], sizes::find(size).unwrap(), "en", false).unwrap();
+    assert_eq!(scene.neighbors.len(), 1, "the first screen's screenshot reaches into the second");
+    assert!(scene.outline().others.is_empty(), "but is not part of its outline");
+    let b = rr.render(&p.screens[1], sizes::find(size).unwrap(), "en", false).unwrap();
+    assert_eq!(px(&a, w - 3, cy), RED);
+    assert_eq!(px(&b, 3, cy), RED, "the part past the seam is on the second image");
+
+    p.screens[0].panorama = 3;
+    assert!(p.validate(None).iter().any(|i| i.message.contains("runs past the last screen")));
+    p.screens[0].panorama = 2;
+    p.screens[1].panorama = 2;
+    assert!(p.validate(None).iter().any(|i| i.message.contains("cannot start another")));
 }

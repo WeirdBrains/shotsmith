@@ -160,7 +160,24 @@ fn sample_stops(stops: &[Stop], t: f32) -> [f32; 3] {
 
 /// Fills the whole pixmap with an opaque linear gradient (CSS-style angle), with an 8x8 ordered dither.
 pub fn fill_linear_gradient(pm: &mut Pixmap, angle_deg: f32, stops: &[Stop]) {
-    let (w, h) = (pm.width() as usize, pm.height() as usize);
+    let w = pm.width() as usize;
+    fill_linear_gradient_span(pm, angle_deg, stops, Span { x0: 0, width: w });
+}
+
+/// A slice of a wider canvas: this pixmap shows columns `x0..x0 + pixmap width` of a canvas `width`
+/// pixels wide (panoramas spanning several screens).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Span {
+    /// First column of the slice in the wide canvas.
+    pub x0: usize,
+    /// Width of the wide canvas.
+    pub width: usize,
+}
+
+/// [`fill_linear_gradient`] over the wide canvas of `span`, drawing this pixmap's slice of it.
+pub fn fill_linear_gradient_span(pm: &mut Pixmap, angle_deg: f32, stops: &[Stop], span: Span) {
+    let (pw, h) = (pm.width() as usize, pm.height() as usize);
+    let w = span.width;
     let a = angle_deg.to_radians();
     let (dx, dy) = (a.sin(), -a.cos());
     let len = (w as f32 * dx.abs() + h as f32 * dy.abs()).max(1.0);
@@ -168,12 +185,12 @@ pub fn fill_linear_gradient(pm: &mut Pixmap, angle_deg: f32, stops: &[Stop]) {
     let (sx, sy) = (cx - dx * len / 2.0, cy - dy * len / 2.0);
     let px = pm.pixels_mut();
     for y in 0..h {
-        for x in 0..w {
+        for (col, x) in (span.x0..span.x0 + pw).enumerate() {
             let t = (((x as f32 + 0.5 - sx) * dx + (y as f32 + 0.5 - sy) * dy) / len).clamp(0.0, 1.0);
             let rgb = sample_stops(stops, t);
             let thr = (f32::from(BAYER8[(y & 7) * 8 + (x & 7)]) + 0.5) / 64.0;
             let q = |v: f32| (v + thr).floor().clamp(0.0, 255.0) as u8;
-            px[y * w + x] = PremultipliedColorU8::from_rgba(q(rgb[0]), q(rgb[1]), q(rgb[2]), 255).expect("opaque");
+            px[y * pw + col] = PremultipliedColorU8::from_rgba(q(rgb[0]), q(rgb[1]), q(rgb[2]), 255).expect("opaque");
         }
     }
 }
@@ -182,17 +199,24 @@ pub fn fill_linear_gradient(pm: &mut Pixmap, angle_deg: f32, stops: &[Stop]) {
 /// height) reaching the last stop at `radius` times the canvas diagonal, with the same dither as the
 /// linear gradient.
 pub fn fill_radial_gradient(pm: &mut Pixmap, cx: f32, cy: f32, radius: f32, stops: &[Stop]) {
-    let (w, h) = (pm.width() as usize, pm.height() as usize);
+    let w = pm.width() as usize;
+    fill_radial_gradient_span(pm, cx, cy, radius, stops, Span { x0: 0, width: w });
+}
+
+/// [`fill_radial_gradient`] over the wide canvas of `span`, drawing this pixmap's slice of it.
+pub fn fill_radial_gradient_span(pm: &mut Pixmap, cx: f32, cy: f32, radius: f32, stops: &[Stop], span: Span) {
+    let (pw, h) = (pm.width() as usize, pm.height() as usize);
+    let w = span.width;
     let (ox, oy) = (cx * w as f32, cy * h as f32);
     let reach = (radius * (w as f32).hypot(h as f32)).max(1.0);
     let px = pm.pixels_mut();
     for y in 0..h {
-        for x in 0..w {
+        for (col, x) in (span.x0..span.x0 + pw).enumerate() {
             let t = ((x as f32 + 0.5 - ox).hypot(y as f32 + 0.5 - oy) / reach).clamp(0.0, 1.0);
             let rgb = sample_stops(stops, t);
             let thr = (f32::from(BAYER8[(y & 7) * 8 + (x & 7)]) + 0.5) / 64.0;
             let q = |v: f32| (v + thr).floor().clamp(0.0, 255.0) as u8;
-            px[y * w + x] = PremultipliedColorU8::from_rgba(q(rgb[0]), q(rgb[1]), q(rgb[2]), 255).expect("opaque");
+            px[y * pw + col] = PremultipliedColorU8::from_rgba(q(rgb[0]), q(rgb[1]), q(rgb[2]), 255).expect("opaque");
         }
     }
 }
@@ -320,5 +344,28 @@ mod tests {
         dim_pixmap(&mut pm, 0.5);
         let p = pm.pixel(0, 0).unwrap();
         assert!((98..=102).contains(&p.red()) && p.alpha() == 255);
+    }
+
+    #[test]
+    fn gradient_slices_of_a_span_match_the_wide_gradient() {
+        let stops =
+            [Stop { at: 0.0, color: Color::rgb(0, 0, 0) }, Stop { at: 0.6, color: Color::rgb(200, 40, 90) }, Stop { at: 1.0, color: Color::WHITE }];
+        let (w, h) = (24u32, 6u32);
+        for linear in [true, false] {
+            let fill = |pm: &mut Pixmap, span: Span| {
+                if linear { fill_linear_gradient_span(pm, 120.0, &stops, span) } else { fill_radial_gradient_span(pm, 0.3, 0.4, 0.7, &stops, span) }
+            };
+            let mut wide = Pixmap::new(w * 3, h).unwrap();
+            fill(&mut wide, Span { x0: 0, width: (w * 3) as usize });
+            for k in 0..3u32 {
+                let mut part = Pixmap::new(w, h).unwrap();
+                fill(&mut part, Span { x0: (k * w) as usize, width: (w * 3) as usize });
+                for y in 0..h {
+                    for x in 0..w {
+                        assert_eq!(part.pixel(x, y), wide.pixel(k * w + x, y), "linear {linear} slice {k} at {x},{y}");
+                    }
+                }
+            }
+        }
     }
 }

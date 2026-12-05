@@ -64,7 +64,9 @@ pub fn key(project: &Project, dir: &Path, files: u64, screen: usize, size: &Size
     let mut h = DefaultHasher::new();
     dir.hash(&mut h);
     files.hash(&mut h);
-    if let Some(s) = project.screens.get(screen) {
+    // A panorama member's image depends on every member.
+    let members = project.panorama_range(screen).unwrap_or(screen..(screen + 1).min(project.screens.len()));
+    for s in project.screens.get(members).unwrap_or_default() {
         serde_json::to_string(s).unwrap_or_default().hash(&mut h);
     }
     serde_json::to_string(&project.template).unwrap_or_default().hash(&mut h);

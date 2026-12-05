@@ -4,11 +4,11 @@
 use egui::Ui;
 use shotsmith_core::Color;
 use shotsmith_core::edit::{self, Element, Scope};
-use shotsmith_core::project::MAX_GROUP;
 use shotsmith_core::project::{
     Arrangement, Background, Bleed, Cutout, FrameKind, FrameScreen, ImageFit, LayoutKind, Localized, Project, ScreenshotRef, Shadow, Stop, TextAlign,
     TextPosition, TextStyle,
 };
+use shotsmith_core::project::{MAX_GROUP, MAX_PANORAMA};
 use shotsmith_core::sizes;
 
 use crate::app::Editor;
@@ -526,6 +526,8 @@ fn localized_row(ui: &mut Ui, label: &str, loc: &mut Localized, locale: &str, de
 fn screen(ui: &mut Ui, p: &mut Project, i: usize, locale: &str, asks: &mut Vec<Ask>) {
     let locales = p.export_locales();
     let default_locale = p.default_locale.clone();
+    let left = (p.screens.len() - i).min(MAX_PANORAMA as usize) as u32;
+    let member_of = p.panorama_range(i).filter(|r| r.start != i).map(|r| p.screens[r.start].id.clone());
     let s = &mut p.screens[i];
     form(ui, "screen", |ui| {
         text(ui, "Screen id", &mut s.id);
@@ -537,6 +539,15 @@ fn screen(ui: &mut Ui, p: &mut Project, i: usize, locale: &str, asks: &mut Vec<A
             s.sizes = (!v.is_empty()).then_some(v);
         }
         note(ui, "Size ids, classes or stores; empty means every size that is not opt-in");
+        if let Some(lead) = &member_of {
+            note(ui, &format!("Part of the panorama that starts at screen {lead:?}"));
+        } else {
+            let options: Vec<(u32, String)> =
+                (1..=left.max(s.panorama)).map(|n| (n, if n == 1 { "Off".to_string() } else { format!("{n} screens") })).collect();
+            let options: Vec<(u32, &str)> = options.iter().map(|(n, l)| (*n, l.as_str())).collect();
+            choice(ui, "Panorama", &mut s.panorama, &options);
+            note(ui, "This screen and the next ones share one wide background; move screenshots across the seams with Offset X");
+        }
     });
     ui.label(egui::RichText::new("Screenshot").strong());
     let entries: Vec<(Option<String>, String)> = match &s.screenshot {

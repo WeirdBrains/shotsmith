@@ -460,3 +460,18 @@ fn group_screenshots_are_added_in_the_inspector_and_arranged() {
     let o = h.state().canvas.outline.clone().unwrap();
     assert!(o.others[0].1 != o.shot.unwrap().1, "fanned out");
 }
+
+#[test]
+fn a_panorama_is_switched_on_in_the_screen_section() {
+    let (_d, _proj, mut h) = opened(ScriptedDialogs::default());
+    h.get_by_label("Panorama").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Panorama").click();
+    settle(&mut h);
+    h.get_by_label("2 screens").click();
+    settle(&mut h);
+    let p = h.state().project().unwrap();
+    assert_eq!(p.screens[0].panorama, 2);
+    assert_eq!(p.panorama_range(1), Some(0..2));
+    assert!(h.state().canvas.error.is_none(), "{:?}", h.state().canvas.error);
+}
