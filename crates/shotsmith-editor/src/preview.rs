@@ -37,6 +37,8 @@ pub struct Request {
     pub scale: f32,
     /// Identifies the inputs (see [`key`]).
     pub key: u64,
+    /// Stamp of the asset files; a new stamp reloads the fonts.
+    pub files: u64,
     /// A thumbnail rather than the canvas preview.
     pub thumb: bool,
 }
@@ -55,10 +57,13 @@ pub struct Rendered {
     pub millis: f32,
 }
 
-/// A hash of everything that changes the rendered image of one screen.
-pub fn key(project: &Project, dir: &Path, screen: usize, size: &SizeSpec, locale: &str, landscape: bool, scale: f32) -> u64 {
+/// A hash of everything that changes the rendered image of one screen, including the stamp of the asset
+/// files (`files`), so edits made to them in other programs re-render.
+#[allow(clippy::too_many_arguments)]
+pub fn key(project: &Project, dir: &Path, files: u64, screen: usize, size: &SizeSpec, locale: &str, landscape: bool, scale: f32) -> u64 {
     let mut h = DefaultHasher::new();
     dir.hash(&mut h);
+    files.hash(&mut h);
     if let Some(s) = project.screens.get(screen) {
         serde_json::to_string(s).unwrap_or_default().hash(&mut h);
     }
@@ -76,7 +81,7 @@ pub fn key(project: &Project, dir: &Path, screen: usize, size: &SizeSpec, locale
 #[derive(Default)]
 pub struct RenderState {
     assets: Option<Arc<Assets>>,
-    fonts: Option<Vec<String>>,
+    fonts: Option<(Vec<String>, u64)>,
     engine: Option<TextEngine>,
 }
 
@@ -99,10 +104,11 @@ impl RenderState {
             self.assets = Some(Arc::new(Assets::new(&r.dir)));
         }
         let assets = Arc::clone(self.assets.as_ref().expect("assets"));
-        if self.fonts.as_ref() != Some(&r.project.fonts) || self.engine.is_none() {
+        let fonts = (r.project.fonts.clone(), r.files);
+        if self.fonts.as_ref() != Some(&fonts) || self.engine.is_none() {
             self.engine = None;
             self.engine = Some(text_engine_for(&r.project, &assets).map_err(|e| e.to_string())?);
-            self.fonts = Some(r.project.fonts.clone());
+            self.fonts = Some(fonts);
         }
         let screen = r.project.screens.get(r.screen).ok_or("no such screen")?;
         let engine = self.engine.take().expect("engine");

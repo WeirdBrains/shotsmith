@@ -55,6 +55,11 @@ full display resolution. Rendering happens on a worker thread and only the newes
 the window stays responsive. Thumbnails render on a second thread and are cached until their screen
 changes.
 
+The editor checks the project's files (screenshots, background and frame images, fonts) about once a
+second. When one changes on disk, for example after you retake a screenshot or edit it in another
+program, the preview and thumbnails re-render with the new file. That is not an edit, so it does not
+mark the project as changed or add an undo step.
+
 ## All screens or this screen
 
 Every screen shares the project's template (background, screenshot style, text styles, layout). The

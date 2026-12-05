@@ -359,3 +359,17 @@ fn dragging_a_thumbnail_reorders_the_screens() {
     assert_eq!(ids, ["activity", "insights", "today", "profile"]);
     assert_eq!(h.state().screen, 2);
 }
+
+#[test]
+fn a_screenshot_changed_on_disk_re_renders_the_preview() {
+    let (_d, proj, mut h) = opened(ScriptedDialogs::default());
+    let before = h.state().canvas.outline.clone().unwrap().shot.unwrap().0;
+    assert!(before.h > before.w * 1.5, "the sample screenshot is tall");
+    write_png(&proj.join("assets/phone-today.png"), 900, 900);
+    // Files are polled about once a second.
+    std::thread::sleep(shotsmith_editor::app::FILE_CHECK_EVERY + std::time::Duration::from_millis(100));
+    settle(&mut h);
+    let after = h.state().canvas.outline.clone().unwrap().shot.unwrap().0;
+    assert!((after.w - after.h).abs() <= 1.0, "now square: {after:?}");
+    assert!(!h.state().doc.as_ref().unwrap().is_dirty(), "a file change is not an edit");
+}

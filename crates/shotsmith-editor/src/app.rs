@@ -21,6 +21,8 @@ use crate::preview::{self, Previewer, Request};
 
 /// How often unsaved work is written to the autosave file.
 pub const AUTOSAVE_EVERY: Duration = Duration::from_secs(30);
+/// How often asset files are checked for changes made in other programs.
+pub const FILE_CHECK_EVERY: Duration = Duration::from_secs(1);
 /// Height of a thumbnail in points.
 pub const THUMB_HEIGHT: f32 = 104.0;
 const MAX_RECENT: usize = 8;
@@ -137,6 +139,10 @@ pub struct Editor {
     pub new_locale: String,
     /// Last preview render time in milliseconds.
     pub last_render_ms: f32,
+    /// Stamp of the project's asset files (see [`shotsmith_core::assets::stamp`]); part of every render key,
+    /// so a screenshot, frame or font edited in another program shows up without reopening the project.
+    pub files: u64,
+    files_checked: Option<Instant>,
 }
 
 fn default_size() -> &'static SizeSpec {
@@ -183,6 +189,8 @@ impl Editor {
             allow_close: false,
             new_locale: String::new(),
             last_render_ms: 0.0,
+            files: 0,
+            files_checked: None,
         }
     }
 
@@ -276,6 +284,7 @@ impl Editor {
         self.canvas.reset();
         self.issues_for = None;
         self.families_for = None;
+        self.files_checked = None;
         self.export = ExportDialog::with_inline(self.export.inline);
         self.say(format!("Opened {}", short_name(&file)));
     }
@@ -472,6 +481,7 @@ impl Editor {
         if !busy {
             self.commit();
         }
+        self.check_files();
         self.refresh_derived();
         self.schedule(&ctx);
         if let Some(d) = &self.doc
@@ -482,7 +492,23 @@ impl Editor {
                 self.complain(format!("Autosave failed: {e}"));
             }
         }
-        ctx.request_repaint_after(AUTOSAVE_EVERY);
+        ctx.request_repaint_after(if self.doc.is_some() { FILE_CHECK_EVERY } else { AUTOSAVE_EVERY });
+    }
+
+    /// Notices asset files that changed on disk (polled, at most every [`FILE_CHECK_EVERY`]). A change
+    /// re-renders the preview and thumbnails, reloads fonts and re-runs validation.
+    pub fn check_files(&mut self) {
+        let Some(doc) = &self.doc else { return };
+        if self.files_checked.is_some_and(|t| t.elapsed() < FILE_CHECK_EVERY) {
+            return;
+        }
+        self.files_checked = Some(Instant::now());
+        let stamp = shotsmith_core::assets::stamp(doc.dir(), &doc.project.asset_paths());
+        if stamp != self.files {
+            self.files = stamp;
+            self.families_for = None;
+            self.issues_for = None;
+        }
     }
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
@@ -556,7 +582,7 @@ impl Editor {
         let mut shared: Option<Arc<Project>> = None;
         let mut arc = || Arc::clone(shared.get_or_insert_with(|| Arc::new(p.clone())));
         let scale = self.canvas.render_scale();
-        let key = preview::key(p, &dir, self.screen, self.size, &self.locale, self.landscape, scale);
+        let key = preview::key(p, &dir, self.files, self.screen, self.size, &self.locale, self.landscape, scale);
         if key != self.canvas.requested_key {
             self.canvas.requested_key = key;
             let req = Request {
@@ -568,6 +594,7 @@ impl Editor {
                 landscape: self.landscape,
                 scale,
                 key,
+                files: self.files,
                 thumb: false,
             };
             self.previewer.preview(req);
@@ -577,7 +604,8 @@ impl Editor {
         }
         let (_, eh) = self.size.dims(self.landscape);
         let tscale = quantize(THUMB_HEIGHT * ctx.pixels_per_point() / eh as f32);
-        let keys: Vec<u64> = (0..p.screens.len()).map(|i| preview::key(p, &dir, i, self.size, &self.locale, self.landscape, tscale)).collect();
+        let keys: Vec<u64> =
+            (0..p.screens.len()).map(|i| preview::key(p, &dir, self.files, i, self.size, &self.locale, self.landscape, tscale)).collect();
         if keys != self.thumbs_requested {
             let reqs: Vec<Request> = keys
                 .iter()
@@ -592,6 +620,7 @@ impl Editor {
                     landscape: self.landscape,
                     scale: tscale,
                     key: *k,
+                    files: self.files,
                     thumb: true,
                 })
                 .collect();
