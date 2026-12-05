@@ -433,7 +433,7 @@ fn group_boxes(arrangement: Arrangement, aspect: f32, others: &[f32]) -> Vec<Gro
             for (k, a) in others.iter().enumerate() {
                 let h = SIDE_SCALE * aspect;
                 let w = h / a;
-                let dx = side(k) * (0.07 + w / 2.0) * if fan { 1.08 } else { 1.0 };
+                let dx = side(k) * (0.36 + (w - SIDE_SCALE) / 2.0) * if fan { 1.15 } else { 1.0 };
                 let dy = aspect * if fan { 0.07 } else { 0.04 };
                 boxes.push(GroupBox { cx: dx, cy: dy, w, h, rotation: if fan { side(k) * FAN_TILT } else { 0.0 } });
             }
@@ -500,7 +500,7 @@ mod tests {
         let fan = group_boxes(Arrangement::Fan, 2.0, &[2.0, 2.0]);
         assert_eq!((fan[1].rotation, fan[2].rotation), (-FAN_TILT, FAN_TILT));
         let (x0, _, x1, _) = bounds(&fan);
-        assert!(x1 - x0 > 2.0, "tilted boxes widen the bounds");
+        assert!(x1 - x0 > bounds(&group_boxes(Arrangement::Overlap, 2.0, &[2.0, 2.0])).2 * 2.0, "tilted, pushed-out boxes widen the bounds");
         // A row: [other 1, main, other 2], one height, a gap between.
         let row = group_boxes(Arrangement::Row, 2.0, &[2.0, 1.0]);
         assert!((row[1].cx + 1.06).abs() < 1e-5 && row[1].w == 1.0 && row[1].h == 2.0, "{row:?}");

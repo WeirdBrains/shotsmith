@@ -31,7 +31,7 @@ short enough to fit entirely, it is centered instead, since there is nothing to 
 vertically centered. The screenshot gets the other side and is placed the same way.
 
 **Groups.** A screen with `group` screenshots places the whole group instead: side screenshots in
-`overlap` and `fan` are 86% of the main one's height, half hidden behind it and slightly lower (`fan`
+`overlap` and `fan` are 86% of the main one's height, mostly hidden behind it (about two thirds) and slightly lower (`fan`
 also tilts them 8 degrees outwards); a `row` puts them side by side at the main one's height with a
 small gap. The group's bounding box is fitted like a single screenshot, and every screenshot in it gets
 its own frame, shadow and corner radius. The others are drawn first, so the main one is in front.

@@ -114,6 +114,8 @@ fn opening_a_project_renders_the_preview_and_every_thumbnail() {
 fn inspector_edits_are_undoable_and_redoable() {
     let (_d, _p, mut h) = opened(ScriptedDialogs::default());
     let before = h.state().project().unwrap().clone();
+    h.get_by_label("Headline (en)").scroll_to_me();
+    settle(&mut h);
     h.get_by_label("Headline (en)").click();
     settle(&mut h);
     h.get_by_label("Headline (en)").type_text(" now");
@@ -428,6 +430,8 @@ fn device_frames_are_picked_in_the_inspector_and_frame_images_find_their_screen(
     assert_eq!((s.x, s.y, s.w, s.h), (30.0, 40.0, 240.0, 520.0));
     assert!(h.state().canvas.error.is_none(), "{:?}", h.state().canvas.error);
 
+    h.get_by_label("Adjust screen area\u{2026}").scroll_to_me();
+    settle(&mut h);
     h.get_by_label("Adjust screen area\u{2026}").click();
     settle(&mut h);
     assert!(h.state().frame_window.open);
@@ -443,15 +447,20 @@ fn group_screenshots_are_added_in_the_inspector_and_arranged() {
     let extra = src.path().join("extra.png");
     image::RgbaImage::from_pixel(300, 600, image::Rgba([20, 200, 90, 255])).save(&extra).unwrap();
     let (_d, proj, mut h) = opened(ScriptedDialogs { images: vec![vec![extra]], ..Default::default() });
+    // The example's first screen already has a full group; use the second.
+    h.state_mut().screen = 1;
+    settle(&mut h);
     // The Screen section is below the fold: scroll the button into view first.
     h.get_by_label("Add to group\u{2026}").scroll_to_me();
     settle(&mut h);
     h.get_by_label("Add to group\u{2026}").click();
     settle(&mut h);
-    let s = &h.state().project().unwrap().screens[0];
+    let s = &h.state().project().unwrap().screens[1];
     assert_eq!(s.group.len(), 1);
     assert!(proj.join("assets/extra.png").is_file());
     assert_eq!(h.state().canvas.outline.as_ref().unwrap().others.len(), 1, "the preview shows the group");
+    h.get_by_label("Arrangement").scroll_to_me();
+    settle(&mut h);
     h.get_by_label("Arrangement").click();
     settle(&mut h);
     h.get_by_label("Fan (sides tilted)").click();

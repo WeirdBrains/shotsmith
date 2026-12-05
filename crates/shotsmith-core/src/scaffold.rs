@@ -3,9 +3,10 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::color::Color;
 use crate::error::{Error, Result};
-use crate::project::{Background, Localized, PROJECT_FILE, Project, Screen, ScreenshotRef, ShotOverride, Stop};
+use crate::project::{
+    Arrangement, Background, Cutout, Frame, FrameKind, Localized, PROJECT_FILE, Project, Screen, ScreenshotRef, ShotOverride, Stop,
+};
 use crate::render::encode_png;
 use crate::samples::{self, SampleKind};
 use crate::text::TextEngine;
@@ -24,9 +25,12 @@ fn loc(en: &str, de: &str) -> Localized {
 }
 
 /// The example project: four screens, English and German, with sample screenshots under `assets/`.
+/// It shows the main features: generic device frames picked by screenshot shape, a hero group on the
+/// first screen, a tilted screenshot, and a panorama across the last two screens.
 pub fn example_project(name: &str) -> Project {
     let mut p = Project::new(name);
     p.locales = vec!["en".into(), "de".into()];
+    p.template.shot.frame = Frame { kind: FrameKind::Auto, cutout: Cutout::Pill, ..Frame::default() };
     let shot = |k: SampleKind| {
         ScreenshotRef::ByClass(BTreeMap::from([
             ("phone".to_string(), format!("assets/phone-{}.png", k.name())),
@@ -56,7 +60,16 @@ pub fn example_project(name: &str) -> Project {
             "insights",
             loc("See what works", "Erkenne, was wirkt"),
             loc("Weekly trends that keep you going", "Wöchentliche Trends, die motivieren"),
-            Some(lin(165.0, "#7a2e12", "#ff6b35")),
+            // The panorama's background runs across this screen and the next.
+            Some(Background::Linear {
+                angle: 115.0,
+                stops: vec![
+                    Stop { at: 0.0, color: "#7a2e12".parse().expect("color") },
+                    Stop { at: 0.4, color: "#ff6b35".parse().expect("color") },
+                    Stop { at: 0.75, color: "#6d28d9".parse().expect("color") },
+                    Stop { at: 1.0, color: "#161b2e".parse().expect("color") },
+                ],
+            }),
             None,
         ),
         (
@@ -64,7 +77,7 @@ pub fn example_project(name: &str) -> Project {
             "profile",
             loc("Make it yours", "Mach es zu deinem"),
             loc("Reminders and privacy, your way", "Erinnerungen und Datenschutz nach Wunsch"),
-            Some(Background::Solid { color: Color::rgb(0x16, 0x1b, 0x2e) }),
+            None,
             None,
         ),
     ];
@@ -83,6 +96,10 @@ pub fn example_project(name: &str) -> Project {
             panorama: 1,
         });
     }
+    // A hero image of three screens fanned out on the first screen.
+    p.screens[0].group = vec![shot(SampleKind::Activity), shot(SampleKind::Insights)];
+    p.screens[0].shot = Some(ShotOverride { arrangement: Some(Arrangement::Fan), scale: Some(1.18), offset_y: Some(110.0), ..Default::default() });
+    p.screens[2].panorama = 2;
     p
 }
 

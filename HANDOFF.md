@@ -2,6 +2,32 @@
 
 Running notes for whoever picks up Shotsmith next. Dated entries, newest first.
 
+## 2026-12-05: milestone 3 done (frames, gradients, groups, panoramas)
+
+- Commits on main: asset file watching, radial gradients and background presets, device frames, hero
+  groups, panoramas, then the example project and gallery update. See `git log`.
+- What works: generic vector device frames drawn by Shotsmith (phone, classic phone, tablet, laptop,
+  window, and `auto` by screenshot shape) with colors, bezel, cutout and side buttons; frame images with a
+  screen rectangle found automatically or set in the editor's "Frame screen area" window; radial and
+  multi-stop gradients and presets; tilt and shadow presets; `group` screenshots arranged as overlap, fan
+  or row; `panorama` screens sharing one background with screenshots and text crossing the seams; the core
+  image cache reloads files changed on disk and the editor polls for changes once a second. Guides:
+  [docs/frames.md](docs/frames.md), [docs/project-format.md](docs/project-format.md),
+  [docs/rendering.md](docs/rendering.md), [docs/editor.md](docs/editor.md).
+- Design: the frame is part of the screenshot style; layout places the whole device (the outline and the
+  editor's handles grab the device) and the screen rectangle inside it, so frames need no special cases in
+  the editor. Groups are fitted as one bounding box and transformed about the main screenshot. A panorama
+  member renders its own slice: gradients take a span (wide canvas width and offset) and the dither uses
+  the wide canvas's columns, so slices join exactly. Renders without the new fields are byte-identical to
+  M2.
+- Checks run (Linux x86_64 only): fmt, clippy `-D warnings`, `cargo test --workspace` including new pixel
+  tests for frames, groups and panoramas and kittest editor tests for frames, groups and panoramas. The
+  examples and gallery were regenerated and the editor screenshot retaken in a virtual X display.
+- Known gaps: no foldable frame; frames are generic shapes on purpose (no manufacturer artwork); background
+  blur, multiple shadows, glow and borders were not done; a panorama ignores members' own backgrounds; the
+  frame screen area window has no zoom.
+- Next: milestone 4 (localization and fastlane export).
+
 ## 2026-12-05: milestone 2 done (editor)
 
 - Commits on main: core text pose and scene outlines, core editing model (history, documents, hit-testing,
@@ -21,7 +47,7 @@ Running notes for whoever picks up Shotsmith next. Dated entries, newest first.
   environment, never the live desktop. Not tested: macOS and Windows runs of the editor, real file dialogs
   (tests use scripted dialogs), Wayland-native behavior, high-DPI.
 - Known gaps: font download (M4); no canvas drop target to replace a screenshot; asset cache ignores files
-  changed on disk; accessibility is limited to what egui exposes.
+  changed on disk (fixed in M3); accessibility is limited to what egui exposes.
 - Maintainer notes: the editor man page is generated with `shotsmith-editor --man-out man` and a test fails
   if it is stale. egui's default fonts lack many symbols (arrows, bullets) and kittest panics on missing
   glyphs, so use plain text labels.

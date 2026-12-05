@@ -57,7 +57,11 @@
       "offset_x": 0.0,
       "offset_y": 0.0,
       "scale": 1.0,
-      "rotation": 0.0
+      "rotation": 0.0,
+      "frame": {
+        "type": "auto",
+        "cutout": "pill"
+      }
     }
   },
   "screens": [
@@ -68,6 +72,18 @@
         "phone": "assets/phone-today.png",
         "tablet": "assets/tablet-today.png"
       },
+      "group": [
+        {
+          "default": "assets/phone-activity.png",
+          "phone": "assets/phone-activity.png",
+          "tablet": "assets/tablet-activity.png"
+        },
+        {
+          "default": "assets/phone-insights.png",
+          "phone": "assets/phone-insights.png",
+          "tablet": "assets/tablet-insights.png"
+        }
+      ],
       "headline": {
         "de": "Dein Tag auf einen Blick",
         "en": "Your day at a glance"
@@ -75,6 +91,11 @@
       "subtitle": {
         "de": "Schritte, Schlaf und Ziele an einem Ort",
         "en": "Steps, sleep and goals in one place"
+      },
+      "shot": {
+        "offset_y": 110.0,
+        "scale": 1.18,
+        "arrangement": "fan"
       },
       "sizes": [
         "app-store",
@@ -132,18 +153,27 @@
       },
       "background": {
         "type": "linear",
-        "angle": 165.0,
+        "angle": 115.0,
         "stops": [
           {
             "at": 0.0,
             "color": "#7a2e12"
           },
           {
-            "at": 1.0,
+            "at": 0.4,
             "color": "#ff6b35"
+          },
+          {
+            "at": 0.75,
+            "color": "#6d28d9"
+          },
+          {
+            "at": 1.0,
+            "color": "#161b2e"
           }
         ]
-      }
+      },
+      "panorama": 2
     },
     {
       "id": "profile",
@@ -159,10 +189,6 @@
       "subtitle": {
         "de": "Erinnerungen und Datenschutz nach Wunsch",
         "en": "Reminders and privacy, your way"
-      },
-      "background": {
-        "type": "solid",
-        "color": "#161b2e"
       }
     }
   ]

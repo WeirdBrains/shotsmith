@@ -73,14 +73,16 @@ and `export` defaults (which sizes, orientation).
 
 - **Layout**: `stack` (text above or below the screenshot) or `side` (text beside it, for wide
   canvases such as the Play feature graphic), or `auto`, which picks from the canvas aspect ratio.
-- **Background**: solid color, linear gradient (angle and stops), radial gradient (M3), or an image
+- **Background**: solid color, linear gradient (angle and stops), radial gradient (center, radius and
+  stops), or an image
   (cover or contain, with an optional dim overlay).
 - **Text**: a headline style and a subtitle style (font family, weight, size, color, alignment, line
   height), plus where the text block sits (top or bottom, margins, gap).
 - **Screenshot**: padding around it, corner radius, drop shadow (offset, blur, color), offset,
   scale and tilt, and whether it bleeds off the canvas edge (the common "device rising from the
   bottom" look) or sits fully inside.
-- **Device frame** (M3): none, one of the built-in generic frames, or the user's frame PNG.
+- **Device frame**: none, one of the built-in generic frames (or `auto`, by screenshot shape), or the
+  user's frame PNG with its screen rectangle.
 
 All lengths are in **design units**: 1 unit is 1/1000 of the canvas width. A template therefore
 looks the same at 1320 px wide and at 2064 px wide. Colors are `#rrggbb` or `#rrggbbaa`.
@@ -89,8 +91,9 @@ looks the same at 1320 px wide and at 2064 px wide. Colors are `#rrggbb` or `#rr
 
 A screen has an `id`, one screenshot per **size class** (`phone`, `tablet`, `wide`; a single path
 works for all), localized `headline` and `subtitle` strings, and optional overrides of the
-template's background and screenshot settings. Multi-shot "hero" screens (M3) list several
-screenshots with their own placement. Export order is the order in the file.
+template's background and screenshot settings. A screen's `group` adds up to two screenshots shown with
+the main one (overlap, fan or row), and `panorama` lets a screen and the next ones share one wide canvas.
+Export order is the order in the file.
 
 ### 3.4 Store sizes
 
@@ -268,9 +271,10 @@ passing, and the work pushed to main.
 - Notes on what shipped: the editor edits "all screens" (template) or "this screen" (override) through a scope
   switch; text can be moved and scaled (new `offset_x`, `offset_y`, `scale` model fields); undo is a whole-project
   snapshot stack; autosave is a hidden sibling file. Deferred: font download (M4), a canvas drop target that
-  replaces the screenshot (dropping adds screens; use Replace in the inspector), file-change detection in the asset cache.
+  replaces the screenshot (dropping adds screens; use Replace in the inspector). File-change detection in the asset
+  cache came in M3.
 
-### M3: frames, gradients, shadows, tilt, multi-shot
+### M3: frames, gradients, shadows, tilt, multi-shot (done 2026-12-05)
 
 - Built-in generic vector frames (phone with notch or punch-hole, tablet, foldable, laptop) that we
   draw ourselves, parameterized by color and bezel.
@@ -280,6 +284,14 @@ passing, and the work pushed to main.
 - Multi-screenshot layouts: two or three devices overlapping, fanned, or side by side; a hero layout
   that spans adjacent screens (a panorama sliced across screens).
 - Text: per-line styles, text-on-image contrast helpers, badges and callouts.
+- Notes on what shipped: vector frames `phone` (pill or hole cutout, side buttons), `classic-phone` (home
+  button), `tablet`, `laptop` and `window`, plus `auto`, which picks phone, tablet or laptop from the
+  screenshot's shape, all with body and bezel colors and bezel thickness; frame images with a screen
+  rectangle, automatic detection of the transparent screen and an editor window to drag it; radial and
+  multi-stop gradients with presets; shadow and tilt presets; groups (`overlap`, `fan`, `row`) of up to
+  three screenshots; panoramas over up to five screens; asset files are watched and reloaded. Deferred:
+  a foldable frame, background blur, multiple shadows, glow and borders, and the text items (per-line
+  styles, contrast helpers, badges and callouts).
 
 ### M4: localization and fastlane export
 
