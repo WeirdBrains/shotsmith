@@ -4,6 +4,8 @@ All notable changes to Shotsmith are recorded here, in the [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-05
+
 ### Added
 
 - Project plan ([PLAN.md](PLAN.md)).
