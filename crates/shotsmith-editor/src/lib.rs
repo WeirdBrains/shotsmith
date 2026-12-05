@@ -6,6 +6,7 @@ pub mod canvas;
 pub mod chrome;
 pub mod dialogs;
 pub mod export_dialog;
+pub mod frame_window;
 pub mod inspector;
 pub mod man;
 pub mod panels;

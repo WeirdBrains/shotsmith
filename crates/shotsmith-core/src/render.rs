@@ -7,8 +7,9 @@ use tiny_skia::{FillRule, FilterQuality, Paint, Pattern, Pixmap, PixmapPaint, Sp
 
 use crate::assets::Assets;
 use crate::error::{Error, Result};
+use crate::frame;
 use crate::layout::{self, Context, Outline, Scene, SceneBackground, ShotPlacement};
-use crate::project::{ImageFit, Project, Screen};
+use crate::project::{FrameKind, ImageFit, Project, Screen};
 use crate::raster::{self, Rect};
 use crate::sizes::SizeSpec;
 use crate::text::TextEngine;
@@ -139,17 +140,35 @@ fn draw_shadow(pm: &mut Pixmap, shot: &ShotPlacement) -> Result<()> {
     if sh.color.a == 0 {
         return Ok(());
     }
-    let path = raster::rounded_rect_path(shot.rect, shot.radius).ok_or_else(|| Error::Render("screenshot has no area".into()))?;
+    // The device's outline: the screenshot's rounded rectangle, a vector frame's body, or an image
+    // frame's own pixels plus its screen.
+    let paths = match &shot.frame {
+        Some(fp) => frame::silhouette(fp, shot.rect, shot.screen, shot.radius),
+        None => raster::rounded_rect_path(shot.rect, shot.radius).into_iter().collect(),
+    };
+    if paths.is_empty() {
+        return Err(Error::Render("screenshot has no area".into()));
+    }
     let ts = rotation_transform(shot).post_translate(sh.dx, sh.dy);
-    let Some(moved) = path.transform(ts) else { return Ok(()) };
-    let b = moved.bounds();
+    let moved: Vec<tiny_skia::Path> = paths.into_iter().filter_map(|p| p.transform(ts)).collect();
+    let image_frame = shot.frame.as_ref().and_then(|f| f.image.as_ref());
+    let mut bounds = moved.iter().map(|p| p.bounds()).collect::<Vec<_>>();
+    if image_frame.is_some()
+        && let Some(outer) = raster::rounded_rect_path(shot.rect, 0.0).and_then(|p| p.transform(ts))
+    {
+        bounds.push(outer.bounds());
+    }
+    let Some(first) = bounds.first().copied() else { return Ok(()) };
+    let (l, t, r, b) = bounds.iter().fold((first.left(), first.top(), first.right(), first.bottom()), |(l, t, r, b), x| {
+        (l.min(x.left()), t.min(x.top()), r.max(x.right()), b.max(x.bottom()))
+    });
     let pad = (sh.sigma * 3.0).ceil() + 2.0;
     // Limit the mask to the canvas plus a margin, so tall bleeding screenshots stay cheap but edges stay correct.
     let (cw, ch) = (pm.width() as f32, pm.height() as f32);
-    let x0 = (b.left() - pad).max(-pad).floor();
-    let y0 = (b.top() - pad).max(-pad).floor();
-    let x1 = (b.right() + pad).min(cw + pad).ceil();
-    let y1 = (b.bottom() + pad).min(ch + pad).ceil();
+    let x0 = (l - pad).max(-pad).floor();
+    let y0 = (t - pad).max(-pad).floor();
+    let x1 = (r + pad).min(cw + pad).ceil();
+    let y1 = (b + pad).min(ch + pad).ceil();
     if x1 <= x0 || y1 <= y0 {
         return Ok(());
     }
@@ -158,7 +177,18 @@ fn draw_shadow(pm: &mut Pixmap, shot: &ShotPlacement) -> Result<()> {
     let mut paint = Paint::default();
     paint.set_color_rgba8(0, 0, 0, 255);
     paint.anti_alias = true;
-    mask.fill_path(&moved, &paint, FillRule::Winding, Transform::from_translate(-x0, -y0), None);
+    for p in &moved {
+        mask.fill_path(p, &paint, FillRule::Winding, Transform::from_translate(-x0, -y0), None);
+    }
+    if let Some(img) = image_frame
+        && let Some(src) = raster::pixmap_from_image(img)
+    {
+        let t = Transform::from_scale(shot.rect.w / img.width() as f32, shot.rect.h / img.height() as f32)
+            .post_translate(shot.rect.x, shot.rect.y)
+            .post_concat(ts)
+            .post_translate(-x0, -y0);
+        mask.draw_pixmap(0, 0, src.as_ref(), &PixmapPaint { quality: FilterQuality::Bilinear, ..PixmapPaint::default() }, t, None);
+    }
     let mut alpha: Vec<u8> = mask.pixels().iter().map(|p| p.alpha()).collect();
     raster::blur_alpha(&mut alpha, mw as usize, mh as usize, sh.sigma);
     let strength = u32::from(sh.color.a);
@@ -171,18 +201,45 @@ fn draw_shadow(pm: &mut Pixmap, shot: &ShotPlacement) -> Result<()> {
     Ok(())
 }
 
+/// The screenshot cropped to the shape of `w` x `h` (centered), when its shape differs noticeably.
+fn crop_to_shape(img: &RgbaImage, w: f32, h: f32) -> Option<RgbaImage> {
+    let (iw, ih) = (img.width() as f32, img.height() as f32);
+    let want = h / w;
+    let have = ih / iw;
+    if (want / have - 1.0).abs() < 0.01 {
+        return None;
+    }
+    let (cw, ch) = if have > want { (iw, (iw * want).round()) } else { ((ih / want).round(), ih) };
+    let (cw, ch) = (cw.max(1.0) as u32, ch.max(1.0) as u32);
+    let (x, y) = ((img.width() - cw.min(img.width())) / 2, (img.height() - ch.min(img.height())) / 2);
+    Some(image::imageops::crop_imm(img, x, y, cw, ch).to_image())
+}
+
 fn draw_shot(pm: &mut Pixmap, shot: &ShotPlacement) -> Result<()> {
-    let Rect { x, y, w, h } = shot.rect;
-    let scaled = raster::resize(&shot.image, w as u32, h as u32);
+    let ts = rotation_transform(shot);
+    if let Some(fp) = &shot.frame {
+        frame::draw_body(pm, fp, shot.rect, shot.screen, shot.radius, ts);
+    }
+    let Rect { x, y, w, h } = shot.screen;
+    // Only an image frame has its own screen shape; otherwise the screen already has the screenshot's.
+    let cropped = shot.frame.as_ref().filter(|f| f.kind == FrameKind::Image).and_then(|_| crop_to_shape(&shot.image, w, h));
+    let scaled = raster::resize(cropped.as_ref().unwrap_or(&shot.image), w as u32, h as u32);
     let src = raster::pixmap_from_image(&scaled).ok_or_else(|| Error::Render("cannot allocate the screenshot".into()))?;
-    let path = raster::rounded_rect_path(shot.rect, shot.radius).ok_or_else(|| Error::Render("screenshot has no area".into()))?;
+    let path = match &shot.frame {
+        Some(fp) => frame::corners_path(shot.screen, frame::screen_corners(fp.kind, shot.radius)),
+        None => raster::rounded_rect_path(shot.screen, shot.radius),
+    }
+    .ok_or_else(|| Error::Render("screenshot has no area".into()))?;
     let quality = if shot.rotation == 0.0 { FilterQuality::Nearest } else { FilterQuality::Bicubic };
     let paint = Paint {
         anti_alias: true,
         shader: Pattern::new(src.as_ref(), SpreadMode::Pad, quality, 1.0, Transform::from_translate(x, y)),
         ..Paint::default()
     };
-    pm.fill_path(&path, &paint, FillRule::Winding, rotation_transform(shot), None);
+    pm.fill_path(&path, &paint, FillRule::Winding, ts, None);
+    if let Some(fp) = &shot.frame {
+        frame::draw_overlay(pm, fp, shot.rect, shot.screen, shot.radius, ts);
+    }
     Ok(())
 }
 

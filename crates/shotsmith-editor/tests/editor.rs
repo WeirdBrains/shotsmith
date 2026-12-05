@@ -385,3 +385,53 @@ fn a_screenshot_changed_on_disk_re_renders_the_preview() {
     assert!((after.w - after.h).abs() <= 1.0, "now square: {after:?}");
     assert!(!h.state().doc.as_ref().unwrap().is_dirty(), "a file change is not an edit");
 }
+
+#[test]
+fn device_frames_are_picked_in_the_inspector_and_frame_images_find_their_screen() {
+    use shotsmith_core::project::{Cutout, FrameKind};
+    let src = tempfile::tempdir().unwrap();
+    let frame_png = src.path().join("my-frame.png");
+    let mut img = image::RgbaImage::from_pixel(300, 600, image::Rgba([90, 90, 90, 255]));
+    for y in 40..560 {
+        for x in 30..270 {
+            img.put_pixel(x, y, image::Rgba([0, 0, 0, 0]));
+        }
+    }
+    img.save(&frame_png).unwrap();
+    let (_d, proj, mut h) = opened(ScriptedDialogs { images: vec![vec![frame_png]], ..Default::default() });
+    assert_eq!(h.state().selection, Element::Shot);
+    h.get_by_label("Frame").click();
+    settle(&mut h);
+    h.get_by_label("Phone").click();
+    settle(&mut h);
+    h.get_by_label("Camera cutout").click();
+    settle(&mut h);
+    h.get_by_label("Pill").click();
+    settle(&mut h);
+    let f = h.state().project().unwrap().template.shot.frame.clone();
+    assert_eq!((f.kind, f.cutout), (FrameKind::Phone, Cutout::Pill));
+    assert!(h.state().canvas.error.is_none(), "{:?}", h.state().canvas.error);
+
+    h.get_by_label("Tilt right").click();
+    settle(&mut h);
+    assert_eq!(h.state().project().unwrap().template.shot.rotation, 8.0);
+
+    h.get_by_label("Frame").click();
+    settle(&mut h);
+    h.get_by_label("Frame image").click();
+    settle(&mut h);
+    let f = h.state().project().unwrap().template.shot.frame.clone();
+    assert_eq!(f.kind, FrameKind::Image);
+    assert_eq!(f.path.as_deref(), Some("assets/frames/my-frame.png"));
+    assert!(proj.join("assets/frames/my-frame.png").is_file(), "imported into the project");
+    let s = f.screen.unwrap();
+    assert_eq!((s.x, s.y, s.w, s.h), (30.0, 40.0, 240.0, 520.0));
+    assert!(h.state().canvas.error.is_none(), "{:?}", h.state().canvas.error);
+
+    h.get_by_label("Adjust screen area\u{2026}").click();
+    settle(&mut h);
+    assert!(h.state().frame_window.open);
+    h.get_by_label("Done").click();
+    settle(&mut h);
+    assert!(!h.state().frame_window.open);
+}

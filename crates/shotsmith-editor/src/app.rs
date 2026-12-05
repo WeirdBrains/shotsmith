@@ -139,6 +139,8 @@ pub struct Editor {
     pub new_locale: String,
     /// Last preview render time in milliseconds.
     pub last_render_ms: f32,
+    /// The window for placing a frame image's screen area.
+    pub frame_window: crate::frame_window::FrameWindow,
     /// Stamp of the project's asset files (see [`shotsmith_core::assets::stamp`]); part of every render key,
     /// so a screenshot, frame or font edited in another program shows up without reopening the project.
     pub files: u64,
@@ -189,6 +191,7 @@ impl Editor {
             allow_close: false,
             new_locale: String::new(),
             last_render_ms: 0.0,
+            frame_window: Default::default(),
             files: 0,
             files_checked: None,
         }
@@ -285,6 +288,7 @@ impl Editor {
         self.issues_for = None;
         self.families_for = None;
         self.files_checked = None;
+        self.frame_window = Default::default();
         self.export = ExportDialog::with_inline(self.export.inline);
         self.say(format!("Opened {}", short_name(&file)));
     }
@@ -410,17 +414,54 @@ impl Editor {
 
     /// Imports one image and returns its project-relative path.
     pub fn import_image(&mut self, f: &Path) -> Option<String> {
+        self.import_image_to(f, "assets")
+    }
+
+    /// Imports an image into `subdir` of the project (see [`Editor::import_image`]).
+    pub fn import_image_to(&mut self, f: &Path, subdir: &str) -> Option<String> {
         let doc = self.doc.as_ref()?;
         if !is_image(f) {
             self.complain(format!("{} is not a PNG or JPEG image", f.display()));
             return None;
         }
-        match doc.import(f, "assets") {
+        match doc.import(f, subdir) {
             Ok(rel) => Some(rel),
             Err(e) => {
                 self.complain(e.to_string());
                 None
             }
+        }
+    }
+
+    /// Decodes a project image (for example a frame image), reporting failures in the status bar.
+    pub fn load_image(&mut self, rel: &str) -> Option<Arc<image::RgbaImage>> {
+        let dir = self.doc.as_ref()?.dir().to_path_buf();
+        match shotsmith_core::Assets::new(dir).image(rel) {
+            Ok(img) => Some(img),
+            Err(e) => {
+                self.complain(e.to_string());
+                None
+            }
+        }
+    }
+
+    /// The effective screenshot style of the current screen.
+    pub fn current_shot_style(&self) -> Option<shotsmith_core::project::ShotStyle> {
+        let p = self.project()?;
+        p.screens.get(self.screen).map(|s| s.shot_style(&p.template))
+    }
+
+    /// Changes the current screen's frame (in the template or on the screen, per the scope). `change`
+    /// also gets the frame image's size when the frame has an image.
+    pub fn edit_frame(&mut self, change: impl Fn(&mut shotsmith_core::project::Frame, Option<(f32, f32)>)) {
+        let Some(mut st) = self.current_shot_style() else { return };
+        let mut probe = st.frame.clone();
+        change(&mut probe, None);
+        let size = probe.path.clone().and_then(|p| self.load_image(&p)).map(|img| (img.width() as f32, img.height() as f32));
+        change(&mut st.frame, size);
+        let (i, scope) = (self.screen, self.scope);
+        if let Some(d) = self.doc.as_mut() {
+            shotsmith_core::edit::set_shot_style(&mut d.project, i, scope, &st);
         }
     }
 
@@ -474,6 +515,7 @@ impl Editor {
         }
         crate::panels::modals(self, &ctx);
         crate::export_dialog::window(self, &ctx);
+        crate::frame_window::window(self, &ctx);
         crate::panels::issues_window(self, &ctx);
 
         self.clamp();

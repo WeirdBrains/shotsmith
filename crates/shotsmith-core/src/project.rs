@@ -298,6 +298,140 @@ pub enum Bleed {
     Edge,
 }
 
+/// The device frame drawn around a screenshot.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FrameKind {
+    /// No frame: the screenshot with its own rounded corners.
+    #[default]
+    None,
+    /// A phone, tablet or laptop, picked from the screenshot's shape.
+    Auto,
+    /// A modern phone: thin even bezel, rounded corners, optional camera cutout.
+    Phone,
+    /// A phone with a deep top and bottom bezel and a round home button.
+    ClassicPhone,
+    /// A tablet with an even bezel.
+    Tablet,
+    /// A laptop: a lid around the screen and a base below it.
+    Laptop,
+    /// A desktop app window with a title bar.
+    Window,
+    /// A frame image from the project's assets with a screen rectangle.
+    Image,
+}
+
+/// The camera cutout drawn on a phone frame's screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Cutout {
+    /// None.
+    #[default]
+    None,
+    /// A pill-shaped cutout at the top center.
+    Pill,
+    /// A small round hole at the top center.
+    Hole,
+}
+
+/// Where the screen is in a frame image, in the image's pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameScreen {
+    /// Left edge.
+    pub x: f32,
+    /// Top edge.
+    pub y: f32,
+    /// Width.
+    pub w: f32,
+    /// Height.
+    pub h: f32,
+    /// Corner radius of the screen.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub radius: f32,
+}
+
+fn frame_color() -> Color {
+    Color::rgb(0x2b, 0x2d, 0x31)
+}
+
+fn is_frame_color(c: &Color) -> bool {
+    *c == frame_color()
+}
+
+fn frame_bezel_color() -> Color {
+    Color::rgb(0x06, 0x06, 0x07)
+}
+
+fn is_frame_bezel_color(c: &Color) -> bool {
+    *c == frame_bezel_color()
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_yes(v: &bool) -> bool {
+    *v
+}
+
+fn is_default_cutout(c: &Cutout) -> bool {
+    *c == Cutout::None
+}
+
+/// A device frame around the screenshot. Vector frames are generic shapes drawn by Shotsmith; an image
+/// frame is a PNG with a transparent (or covered) screen area at `screen`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Frame {
+    /// Which frame.
+    #[serde(rename = "type", default)]
+    pub kind: FrameKind,
+    /// Body color (the title bar for a window).
+    #[serde(default = "frame_color", skip_serializing_if = "is_frame_color")]
+    pub color: Color,
+    /// Bezel color: the face around the screen.
+    #[serde(default = "frame_bezel_color", skip_serializing_if = "is_frame_bezel_color")]
+    pub bezel_color: Color,
+    /// Bezel thickness as a multiple of the frame's usual thickness.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub bezel: f32,
+    /// Camera cutout of a phone frame.
+    #[serde(default, skip_serializing_if = "is_default_cutout")]
+    pub cutout: Cutout,
+    /// Side buttons on phone frames.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub buttons: bool,
+    /// Frame image (image frames), relative to the project directory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// Screen area of the frame image (image frames).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen: Option<FrameScreen>,
+}
+
+impl Default for Frame {
+    fn default() -> Self {
+        Frame {
+            kind: FrameKind::None,
+            color: frame_color(),
+            bezel_color: frame_bezel_color(),
+            bezel: 1.0,
+            cutout: Cutout::None,
+            buttons: true,
+            path: None,
+            screen: None,
+        }
+    }
+}
+
+impl Frame {
+    /// True when every field has its default (no frame).
+    pub fn is_default(&self) -> bool {
+        *self == Frame::default()
+    }
+}
+
 /// How the screenshot is drawn.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -322,6 +456,9 @@ pub struct ShotStyle {
     /// Tilt in degrees, clockwise, about the screenshot's center.
     #[serde(default)]
     pub rotation: f32,
+    /// Device frame.
+    #[serde(default, skip_serializing_if = "Frame::is_default")]
+    pub frame: Frame,
 }
 
 /// Per-screen overrides of the template's screenshot style. Absent fields inherit.
@@ -352,6 +489,9 @@ pub struct ShotOverride {
     /// Override of `rotation`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rotation: Option<f32>,
+    /// Override of `frame` (the whole frame).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<Frame>,
 }
 
 impl ShotOverride {
@@ -373,6 +513,7 @@ impl ShotStyle {
             offset_y: o.offset_y.unwrap_or(self.offset_y),
             scale: o.scale.unwrap_or(self.scale),
             rotation: o.rotation.unwrap_or(self.rotation),
+            frame: o.frame.clone().unwrap_or_else(|| self.frame.clone()),
         }
     }
 }
@@ -440,6 +581,7 @@ impl Default for Template {
                 offset_y: 0.0,
                 scale: 1.0,
                 rotation: 0.0,
+                frame: Frame::default(),
             },
         }
     }
@@ -691,8 +833,14 @@ impl Project {
             if let Some(Background::Image { path, .. }) = &s.background {
                 paths.push(path);
             }
+            if let Some(path) = s.shot.as_ref().and_then(|o| o.frame.as_ref()).and_then(|f| f.path.as_deref()) {
+                paths.push(path);
+            }
         }
         if let Background::Image { path, .. } = &self.template.background {
+            paths.push(path);
+        }
+        if let Some(path) = self.template.shot.frame.path.as_deref() {
             paths.push(path);
         }
         paths.sort_unstable();
@@ -896,6 +1044,37 @@ impl Project {
                 err(out, format!("{at}: shot.{n} must be a number between -5000 and 5000"));
             }
         }
+        let f = &s.frame;
+        if !(0.2..=4.0).contains(&f.bezel) {
+            err(out, format!("{at}: shot.frame.bezel must be between 0.2 and 4"));
+        }
+        if f.kind == FrameKind::Image {
+            match &f.path {
+                None => err(out, format!("{at}: an image frame needs a \"path\" to the frame image")),
+                Some(p) => {
+                    if let Err(m) = check_asset_path(p) {
+                        err(out, format!("{at}: shot.frame: {m}"));
+                    }
+                }
+            }
+            match f.screen {
+                None => err(out, format!("{at}: an image frame needs a \"screen\" rectangle (x, y, w, h in the image's pixels)")),
+                Some(r) => {
+                    if !(r.x >= 0.0
+                        && r.y >= 0.0
+                        && r.w >= 1.0
+                        && r.h >= 1.0
+                        && r.radius >= 0.0
+                        && r.x.is_finite()
+                        && r.y.is_finite()
+                        && r.w.is_finite()
+                        && r.h.is_finite())
+                    {
+                        err(out, format!("{at}: shot.frame.screen needs x and y of 0 or more, w and h of at least 1 and a radius of 0 or more"));
+                    }
+                }
+            }
+        }
     }
 
     fn validate_background(&self, bg: &Background, at: &str, out: &mut Vec<Issue>) {
@@ -1057,6 +1236,29 @@ mod tests {
         bad.template.background = Background::Radial { center_x: 0.5, center_y: 9.0, radius: 0.0, stops: vec![] };
         let m = messages(&bad).join("\n");
         assert!(m.contains("center_x and center_y") && m.contains("radius must be") && m.contains("two stops"), "{m}");
+    }
+
+    #[test]
+    fn frames_round_trip_and_image_frames_need_a_path_and_screen() {
+        let mut p = sample();
+        assert!(!p.to_json().contains("frame"), "no frame, nothing written");
+        p.template.shot.frame = Frame { kind: FrameKind::Phone, cutout: Cutout::Pill, ..Frame::default() };
+        let json = p.to_json();
+        assert!(json.contains("\"type\": \"phone\"") && json.contains("\"cutout\": \"pill\"") && !json.contains("bezel_color"), "{json}");
+        assert_eq!(Project::from_json(&json).unwrap(), p);
+        p.template.shot.frame = Frame { kind: FrameKind::Image, bezel: 9.0, ..Frame::default() };
+        let m = messages(&p).join("\n");
+        assert!(m.contains("needs a \"path\"") && m.contains("needs a \"screen\"") && m.contains("bezel must be"), "{m}");
+        p.template.shot.frame = Frame {
+            kind: FrameKind::Image,
+            path: Some("frames/f.png".into()),
+            screen: Some(FrameScreen { x: 1.0, y: 1.0, w: 10.0, h: 20.0, radius: 2.0 }),
+            ..Frame::default()
+        };
+        assert!(messages(&p).is_empty(), "{:?}", messages(&p));
+        assert!(p.asset_paths().contains(&"frames/f.png"));
+        let o = ShotOverride { frame: Some(Frame::default()), ..Default::default() };
+        assert_eq!(p.template.shot.with_override(&o).frame, Frame::default(), "an override replaces the whole frame");
     }
 
     #[test]

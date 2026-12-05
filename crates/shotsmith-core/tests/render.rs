@@ -6,7 +6,7 @@ use std::sync::Arc;
 use image::{GenericImageView, RgbImage, Rgba, RgbaImage};
 use shotsmith_core::color::Color;
 use shotsmith_core::export::{self, ExportOptions};
-use shotsmith_core::project::{Background, Bleed, Localized, Project, Screen, ScreenshotRef, Shadow, ShotOverride, Stop};
+use shotsmith_core::project::{Background, Bleed, Frame, FrameKind, Localized, Project, Screen, ScreenshotRef, Severity, Shadow, ShotOverride, Stop};
 use shotsmith_core::sizes;
 use shotsmith_core::{Assets, Renderer, encode_png};
 
@@ -360,4 +360,80 @@ fn previews_are_the_export_pipeline_at_a_smaller_scale() {
     let mut again = Renderer::with_text_engine(&p, assets, engine);
     let (img2, _) = again.preview(&p.screens[0], size, "en", false, 0.25).unwrap();
     assert_eq!(img.as_raw(), img2.as_raw());
+}
+
+#[test]
+fn a_phone_frame_surrounds_the_screenshot_with_its_body_and_bezel() {
+    let (dir, mut p) = fixture();
+    let green = Color::rgb(0, 255, 0);
+    let yellow = Color::rgb(255, 255, 0);
+    p.template.shot.frame = Frame { kind: FrameKind::Phone, color: green, bezel_color: yellow, buttons: false, ..Frame::default() };
+    let mut r = Renderer::new(&p, Arc::new(Assets::new(dir.path()))).unwrap();
+    let size = sizes::find("ios-iphone-6.9").unwrap();
+    let scene = r.scene(&p.screens[0], size, "en", false).unwrap();
+    let shot = scene.shot.as_ref().unwrap();
+    // The device takes the place the bare screenshot had (1056 px wide); the screenshot sits inside it.
+    assert_eq!((shot.rect.x, shot.rect.w), (132.0, 1056.0));
+    assert!(shot.screen.x > shot.rect.x + 30.0 && shot.screen.right() < shot.rect.right() - 30.0, "{:?}", shot.screen);
+    assert!((shot.screen.h / shot.screen.w - 2.0).abs() < 0.01, "the screen keeps the screenshot's shape");
+    let (rect, screen) = (shot.rect, shot.screen);
+    let img = r.render(&p.screens[0], size, "en", false).unwrap();
+    let y = 1434;
+    assert_eq!(px(&img, rect.x as u32 - 3, y), [0, 0, 255], "background outside");
+    assert_eq!(px(&img, rect.x as u32 + 6, y), [0, 255, 0], "body");
+    assert_eq!(px(&img, screen.x as u32 - 8, y), [255, 255, 0], "bezel");
+    assert_eq!(px(&img, screen.x as u32 + 3, y), RED, "screen");
+    assert_eq!(px(&img, 660, y), RED);
+}
+
+#[test]
+fn an_image_frame_is_drawn_over_the_screenshot_with_its_screen_area_filled() {
+    let (dir, mut p) = fixture();
+    let mut frame = RgbaImage::from_pixel(500, 1000, Rgba([255, 0, 255, 255]));
+    for y in 50..950 {
+        for x in 50..450 {
+            frame.put_pixel(x, y, Rgba([0, 0, 0, 0]));
+        }
+    }
+    let screen = shotsmith_core::frame::detect_screen(&frame).unwrap();
+    assert_eq!((screen.x, screen.y, screen.w, screen.h), (50.0, 50.0, 400.0, 900.0));
+    frame.save(dir.path().join("assets/frame.png")).unwrap();
+    p.template.shot.frame = Frame { kind: FrameKind::Image, path: Some("assets/frame.png".into()), screen: Some(screen), ..Frame::default() };
+    let errors: Vec<_> = p.validate(Some(dir.path())).into_iter().filter(|i| i.severity == Severity::Error).collect();
+    assert!(errors.is_empty(), "{errors:?}");
+    let img = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    // The 1:2 frame fills the 1056 x 2112 area at (132, 378); its screen starts 50 * 2.112 px in.
+    assert_eq!(px(&img, 132 + 20, 1434), [255, 0, 255], "frame border");
+    assert_eq!(px(&img, 132 + 110, 1434), RED, "screenshot in the screen area");
+    assert_eq!(px(&img, 660, 378 + 30), [255, 0, 255], "top border");
+    assert_eq!(px(&img, 132 - 3, 1434), [0, 0, 255]);
+    // The screen rectangle must lie inside the image.
+    p.template.shot.frame.screen = Some(shotsmith_core::project::FrameScreen { x: 400.0, y: 50.0, w: 400.0, h: 900.0, radius: 0.0 });
+    let mut r = Renderer::new(&p, Arc::new(Assets::new(dir.path()))).unwrap();
+    let e = r.render(&p.screens[0], sizes::find("ios-iphone-6.9").unwrap(), "en", false).unwrap_err();
+    assert!(e.to_string().contains("outside"), "{e}");
+}
+
+#[test]
+fn auto_frames_follow_the_screenshot_shape_and_every_kind_renders() {
+    let (dir, mut p) = fixture();
+    RgbaImage::from_pixel(800, 1000, Rgba([255, 0, 0, 255])).save(dir.path().join("assets/tab.png")).unwrap();
+    RgbaImage::from_pixel(1600, 1000, Rgba([255, 0, 0, 255])).save(dir.path().join("assets/wide.png")).unwrap();
+    p.template.shot.frame.kind = FrameKind::Auto;
+    let size = sizes::find("ios-iphone-6.9").unwrap();
+    for (shot, kind) in [("assets/shot.png", FrameKind::Phone), ("assets/tab.png", FrameKind::Tablet), ("assets/wide.png", FrameKind::Laptop)] {
+        p.screens[0].screenshot = ScreenshotRef::Path(shot.into());
+        let mut r = Renderer::new(&p, Arc::new(Assets::new(dir.path()))).unwrap();
+        let scene = r.scene(&p.screens[0], size, "en", false).unwrap();
+        assert_eq!(scene.shot.as_ref().unwrap().frame.as_ref().unwrap().kind, kind, "{shot}");
+    }
+    p.template.shot.radius = 40.0;
+    p.template.shot.shadow = Shadow { dx: 0.0, dy: 20.0, blur: 40.0, color: Color::rgba(0, 0, 0, 120) };
+    p.template.shot.rotation = 7.0;
+    for kind in [FrameKind::Phone, FrameKind::ClassicPhone, FrameKind::Tablet, FrameKind::Laptop, FrameKind::Window] {
+        p.template.shot.frame = Frame { kind, cutout: shotsmith_core::project::Cutout::Pill, ..Frame::default() };
+        let img = render(dir.path(), &p, "ios-iphone-6.9", "en");
+        assert_eq!(px(&img, 660, 1434), RED, "{kind:?}: screenshot in the middle");
+        assert_eq!(px(&img, 3, 3), [0, 0, 255], "{kind:?}");
+    }
 }

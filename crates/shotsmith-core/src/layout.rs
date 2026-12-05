@@ -8,7 +8,8 @@ use image::RgbaImage;
 use crate::assets::Assets;
 use crate::color::Color;
 use crate::error::{Error, Result};
-use crate::project::{Background, Bleed, ImageFit, LayoutKind, Project, Screen, Stop, TextPosition, TextStyle};
+use crate::frame::{self, FramePlacement};
+use crate::project::{Background, Bleed, FrameKind, ImageFit, LayoutKind, Project, Screen, Stop, TextPosition, TextStyle};
 use crate::raster::Rect;
 use crate::sizes::SizeSpec;
 use crate::text::{TextEngine, TextLayout, TextSpec};
@@ -72,16 +73,21 @@ pub struct ShadowPx {
 /// Where the screenshot goes.
 #[derive(Clone, Debug)]
 pub struct ShotPlacement {
-    /// Rectangle before rotation, in canvas pixels (whole pixels).
+    /// The whole device (the screenshot, or its frame when there is one) before rotation, in canvas
+    /// pixels (whole pixels). Hit-testing and handles use this rectangle.
     pub rect: Rect,
-    /// Tilt in degrees about the rectangle's center.
+    /// Where the screenshot itself is drawn, before rotation (whole pixels). Equal to `rect` without a frame.
+    pub screen: Rect,
+    /// Tilt in degrees about the center of `rect`.
     pub rotation: f32,
-    /// Corner radius in pixels.
+    /// Corner radius of the screenshot in pixels.
     pub radius: f32,
     /// Drop shadow.
     pub shadow: ShadowPx,
     /// The screenshot.
     pub image: Arc<RgbaImage>,
+    /// The device frame, if any.
+    pub frame: Option<FramePlacement>,
 }
 
 /// Where a piece of text goes.
@@ -281,18 +287,57 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
         y += h + gap;
     }
 
-    let aspect = image.height() as f32 / image.width() as f32;
-    let base = place_shot(region, style.padding * u, aspect, style.bleed, anchor_end);
+    let kind = frame::resolve(style.frame.kind, image.width(), image.height());
+    let frame_image = match (&style.frame.path, kind) {
+        (Some(path), FrameKind::Image) => Some(ctx.assets.image(path)?),
+        (None, FrameKind::Image) => return Err(Error::Render("an image frame needs a path to the frame image".into())),
+        _ => None,
+    };
+    if let (Some(img), Some(s)) = (&frame_image, style.frame.screen)
+        && (s.x + s.w > img.width() as f32 + 0.5 || s.y + s.h > img.height() as f32 + 0.5)
+    {
+        return Err(Error::Render(format!(
+            "the frame's screen rectangle ({}, {}, {} x {}) is outside the {} x {} frame image",
+            s.x,
+            s.y,
+            s.w,
+            s.h,
+            img.width(),
+            img.height()
+        )));
+    }
+    if kind == FrameKind::Image && style.frame.screen.is_none() {
+        return Err(Error::Render("an image frame needs a screen rectangle".into()));
+    }
+    let fit = frame::fit(kind, &style.frame, image.width(), image.height(), frame_image.as_deref());
+    let base = place_shot(region, style.padding * u, fit.aspect, style.bleed, anchor_end);
     let (cx, cy) = (base.x + base.w / 2.0 + style.offset_x * u, base.y + base.h / 2.0 + style.offset_y * u);
     let w = (base.w * style.scale).round().max(1.0);
     let h = (base.h * style.scale).round().max(1.0);
     let rect = Rect { x: (cx - w / 2.0).round(), y: (cy - h / 2.0).round(), w, h };
+    let screen_rect = if kind == FrameKind::None || kind == FrameKind::Auto {
+        rect
+    } else {
+        let (fx, fy, fw, fh) = fit.screen;
+        let x0 = (rect.x + fx * rect.w).round();
+        let y0 = (rect.y + fy * rect.h).round();
+        let x1 = (rect.x + (fx + fw) * rect.w).round();
+        let y1 = (rect.y + (fy + fh) * rect.h).round();
+        Rect { x: x0, y: y0, w: (x1 - x0).max(1.0), h: (y1 - y0).max(1.0) }
+    };
+    let radius = match (kind, &frame_image, style.frame.screen) {
+        (FrameKind::Image, Some(img), Some(s)) => s.radius * rect.w / img.width() as f32,
+        _ => style.radius * u * style.scale,
+    }
+    .min(screen_rect.w.min(screen_rect.h) / 2.0);
     let shot = ShotPlacement {
         rect,
+        screen: screen_rect,
         rotation: style.rotation,
-        radius: (style.radius * u * style.scale).min(w.min(h) / 2.0),
+        radius,
         shadow: ShadowPx { dx: style.shadow.dx * u, dy: style.shadow.dy * u, sigma: style.shadow.blur * u / 2.0, color: style.shadow.color },
         image,
+        frame: frame::placement(&style.frame, kind, frame_image),
     };
     Ok(Scene { width, height, unit: u, background, shot: Some(shot), texts })
 }

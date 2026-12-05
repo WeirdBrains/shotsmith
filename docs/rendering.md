@@ -41,10 +41,12 @@ screenshot goes.
 ## Drawing order
 
 1. Background: solid, linear or radial gradient, or image.
-2. Drop shadow of the screenshot, blurred.
-3. The screenshot, clipped to a rounded rectangle, resized with a Lanczos filter to its exact pixel size
+2. Drop shadow of the screenshot (or of its device frame's outline), blurred.
+3. A built-in device frame's body and bezel (see [device frames](frames.md)).
+4. The screenshot, clipped to a rounded rectangle, resized with a Lanczos filter to its exact pixel size
    (tilted screenshots are resampled bicubically).
-4. Headline, then subtitle.
+5. The frame's parts over the screen (camera cutout), or a frame image.
+6. Headline, then subtitle.
 
 Gradients are evaluated per pixel with an 8x8 ordered dither, so dark or subtle gradients do not show
 banding. The shadow is a Gaussian approximated by three box blurs in integer arithmetic.

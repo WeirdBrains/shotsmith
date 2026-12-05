@@ -4,7 +4,10 @@
 use egui::Ui;
 use shotsmith_core::Color;
 use shotsmith_core::edit::{self, Element, Scope};
-use shotsmith_core::project::{Background, Bleed, ImageFit, LayoutKind, Localized, Project, ScreenshotRef, Stop, TextAlign, TextPosition, TextStyle};
+use shotsmith_core::project::{
+    Background, Bleed, Cutout, FrameKind, FrameScreen, ImageFit, LayoutKind, Localized, Project, ScreenshotRef, Shadow, Stop, TextAlign,
+    TextPosition, TextStyle,
+};
 use shotsmith_core::sizes;
 
 use crate::app::Editor;
@@ -15,6 +18,9 @@ enum Ask {
     Screenshot(Option<String>),
     BackgroundImage,
     Font,
+    FrameImage,
+    DetectFrameScreen,
+    FrameWindow,
 }
 
 /// Draws the inspector.
@@ -35,7 +41,7 @@ pub fn inspector(ed: &mut Editor, ui: &mut Ui) {
             ui.label(egui::RichText::new(scope_note).weak().small());
             egui::CollapsingHeader::new(selection.name()).id_salt("element").default_open(true).show(ui, |ui| match selection {
                 Element::Background => background(ui, p, i, scope, &mut asks),
-                Element::Shot => shot(ui, p, i, scope),
+                Element::Shot => shot(ui, p, i, scope, &mut asks),
                 Element::Headline | Element::Subtitle => text_element(ui, p, i, scope, selection, &families),
             });
             egui::CollapsingHeader::new("Screen").default_open(true).show(ui, |ui| screen(ui, p, i, &locale, &mut asks));
@@ -75,6 +81,27 @@ fn answer(ed: &mut Editor, a: Ask) {
                 }
             }
         }
+        Ask::FrameImage => {
+            let files = ed.dialogs.pick_images("Choose frame image", start.as_deref(), false);
+            let Some(rel) = files.first().and_then(|f| ed.import_image_to(f, "assets/frames")) else { return };
+            let detected = ed.load_image(&rel).and_then(|img| shotsmith_core::frame::detect_screen(&img));
+            if detected.is_none() {
+                ed.complain("No transparent screen area found in the frame image; set it with \u{201c}Adjust screen area\u{201d}.");
+            }
+            ed.edit_frame(|f, size| {
+                f.kind = FrameKind::Image;
+                f.path = Some(rel.clone());
+                f.screen = detected.or_else(|| size.map(|(w, h)| FrameScreen { x: w * 0.1, y: h * 0.1, w: w * 0.8, h: h * 0.8, radius: 0.0 }));
+            });
+        }
+        Ask::DetectFrameScreen => {
+            let path = ed.current_shot_style().and_then(|s| s.frame.path);
+            match path.and_then(|p| ed.load_image(&p)).and_then(|img| shotsmith_core::frame::detect_screen(&img)) {
+                Some(found) => ed.edit_frame(|f, _| f.screen = Some(found)),
+                None => ed.complain("No transparent area around the center of the frame image."),
+            }
+        }
+        Ask::FrameWindow => ed.frame_window.open = true,
         Ask::Font => {
             let Some(f) = ed.dialogs.pick_font(start.as_deref()) else { return };
             let Some(doc) = ed.doc.as_mut() else { return };
@@ -251,7 +278,33 @@ fn background(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope, asks: &mut V
     }
 }
 
-fn shot(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope) {
+/// Tilt presets: name and rotation in degrees.
+pub const TILT_PRESETS: [(&str, f32); 5] =
+    [("Straight", 0.0), ("Tilt left", -8.0), ("Tilt right", 8.0), ("Steep left", -16.0), ("Steep right", 16.0)];
+
+/// Shadow presets.
+pub fn shadow_presets() -> [(&'static str, Shadow); 4] {
+    [
+        ("No shadow", Shadow { dx: 0.0, dy: 0.0, blur: 0.0, color: Color::rgba(0, 0, 0, 0) }),
+        ("Soft", Shadow { dx: 0.0, dy: 30.0, blur: 80.0, color: Color::rgba(0, 0, 0, 0x66) }),
+        ("Deep", Shadow { dx: 0.0, dy: 45.0, blur: 60.0, color: Color::rgba(0, 0, 0, 0xa6) }),
+        ("Floating", Shadow { dx: 0.0, dy: 90.0, blur: 140.0, color: Color::rgba(0, 0, 0, 0x59) }),
+    ]
+}
+
+/// Frame types in the inspector's list.
+pub const FRAME_KINDS: [(FrameKind, &str); 8] = [
+    (FrameKind::None, "None"),
+    (FrameKind::Auto, "Automatic (by screenshot shape)"),
+    (FrameKind::Phone, "Phone"),
+    (FrameKind::ClassicPhone, "Phone with home button"),
+    (FrameKind::Tablet, "Tablet"),
+    (FrameKind::Laptop, "Laptop"),
+    (FrameKind::Window, "Desktop window"),
+    (FrameKind::Image, "Frame image"),
+];
+
+fn shot(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope, asks: &mut Vec<Ask>) {
     let mut st = p.screens[i].shot_style(&p.template);
     let before = st.clone();
     form(ui, "shot", |ui| {
@@ -268,6 +321,75 @@ fn shot(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope) {
         color(ui, "Shadow color", &mut st.shadow.color);
         note(ui, "Lengths are in design units: 1/1000 of the canvas width");
     });
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Tilt:");
+        for (name, deg) in TILT_PRESETS {
+            if ui.small_button(name).clicked() {
+                st.rotation = deg;
+            }
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Shadow:");
+        for (name, sh) in shadow_presets() {
+            if ui.small_button(name).clicked() {
+                st.shadow = sh;
+            }
+        }
+    });
+    ui.separator();
+    ui.label(egui::RichText::new("Device frame").strong());
+    form(ui, "frame", |ui| {
+        let was = st.frame.kind;
+        if choice(ui, "Frame", &mut st.frame.kind, &FRAME_KINDS) && st.frame.kind == FrameKind::Image && st.frame.path.is_none() {
+            st.frame.kind = was;
+            asks.push(Ask::FrameImage);
+        }
+        match st.frame.kind {
+            FrameKind::None => {}
+            FrameKind::Image => {
+                let l = ui.label("Frame image");
+                ui.horizontal(|ui| {
+                    ui.monospace(st.frame.path.as_deref().unwrap_or("")).labelled_by(l.id);
+                    if ui.small_button("Choose\u{2026}").clicked() {
+                        asks.push(Ask::FrameImage);
+                    }
+                });
+                ui.end_row();
+                let mut r = st.frame.screen.unwrap_or(FrameScreen { x: 0.0, y: 0.0, w: 1.0, h: 1.0, radius: 0.0 });
+                let mut changed = num(ui, "Screen area X", &mut r.x, 0.0..=16384.0, 1.0);
+                changed |= num(ui, "Screen area Y", &mut r.y, 0.0..=16384.0, 1.0);
+                changed |= num(ui, "Screen area width", &mut r.w, 1.0..=16384.0, 1.0);
+                changed |= num(ui, "Screen area height", &mut r.h, 1.0..=16384.0, 1.0);
+                changed |= num(ui, "Screen corner radius", &mut r.radius, 0.0..=8192.0, 1.0);
+                if changed {
+                    st.frame.screen = Some(r);
+                }
+                note(ui, "In the frame image's pixels");
+            }
+            kind => {
+                color(ui, "Frame color", &mut st.frame.color);
+                color(ui, "Bezel color", &mut st.frame.bezel_color);
+                num(ui, "Bezel thickness", &mut st.frame.bezel, 0.2..=4.0, 0.01);
+                if matches!(kind, FrameKind::Phone | FrameKind::Auto) {
+                    choice(ui, "Camera cutout", &mut st.frame.cutout, &[(Cutout::None, "None"), (Cutout::Pill, "Pill"), (Cutout::Hole, "Hole")]);
+                }
+                if matches!(kind, FrameKind::Phone | FrameKind::ClassicPhone | FrameKind::Auto) {
+                    check(ui, "Side buttons", &mut st.frame.buttons);
+                }
+            }
+        }
+    });
+    if st.frame.kind == FrameKind::Image {
+        ui.horizontal(|ui| {
+            if ui.small_button("Find screen area").on_hover_text("Use the transparent area around the image center").clicked() {
+                asks.push(Ask::DetectFrameScreen);
+            }
+            if ui.small_button("Adjust screen area\u{2026}").clicked() {
+                asks.push(Ask::FrameWindow);
+            }
+        });
+    }
     if let Some(o) = p.screens[i].shot.clone() {
         let mut names = Vec::new();
         for (n, set) in [
@@ -278,6 +400,7 @@ fn shot(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope) {
             ("offset", o.offset_x.is_some() || o.offset_y.is_some()),
             ("scale", o.scale.is_some()),
             ("tilt", o.rotation.is_some()),
+            ("frame", o.frame.is_some()),
         ] {
             if set {
                 names.push(n);

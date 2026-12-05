@@ -79,7 +79,10 @@ Text styles (font, weight, size, color, alignment, line height) and the layout a
   radius, any number of stops) or image (choose a file, cover or contain, dim, letterbox color). The
   presets below the properties set a ready-made background in one click.
 - **Screenshot**: padding, corner radius, bleed, offset, scale, tilt and the drop shadow (offset, blur,
-  color).
+  color), with one-click tilt presets (straight, tilted or steep, left or right) and shadow presets
+  (none, soft, deep, floating). **Device frame** picks a built-in frame (automatic, phone, phone with
+  home button, tablet, laptop, desktop window) with its colors, bezel thickness, camera cutout and side
+  buttons, or a frame image with its screen area. See [device frames](frames.md).
 - **Headline** and **Subtitle**: font family (the bundled Inter or a project font), weight, size, color,
   alignment and line height; and the text block's offset and scale.
 - **Screen**: id, headline and subtitle in the current locale (empty fields show the fallback text),

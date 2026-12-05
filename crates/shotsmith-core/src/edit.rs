@@ -196,6 +196,15 @@ pub fn set_shot_style(project: &mut Project, screen: usize, scope: Scope, new: &
     let mut o = s.shot.clone().unwrap_or_default();
     let t = &mut project.template.shot;
     scoped_fields!(old, new, t, o, scope, [padding, radius, shadow, bleed, offset_x, offset_y, scale, rotation]);
+    if new.frame != old.frame {
+        match scope {
+            Scope::AllScreens => {
+                t.frame = new.frame.clone();
+                o.frame = None;
+            }
+            Scope::ThisScreen => o.frame = Some(new.frame.clone()),
+        }
+    }
     s.shot = (!o.is_empty()).then_some(o);
 }
 

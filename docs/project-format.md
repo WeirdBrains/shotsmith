@@ -17,7 +17,7 @@ well in git. `shotsmith new` creates a working example; `shotsmith validate` che
 
 - `"schema": 1` is required. A file with a newer schema is refused with a message to upgrade Shotsmith.
 - Unknown fields are errors, so a typo such as `"colour"` fails instead of being ignored.
-- Asset paths (screenshots, background images, fonts) are relative to the project directory, use
+- Asset paths (screenshots, background and frame images, fonts) are relative to the project directory, use
   forward slashes, and may not be absolute or contain `..`. Symlinks that leave the project directory
   are refused at render time. This is what makes it safe to render a project you did not write.
 - **Lengths are design units**: 1 unit is 1/1000 of the canvas width. A headline of size 84 is 8.4% of the
@@ -99,6 +99,7 @@ weights use the nearest. `align` is `left`, `center` or `right`.
 | `offset_x`, `offset_y` | Nudge after layout |
 | `scale` | Scale about the screenshot's center |
 | `rotation` | Tilt in degrees, clockwise, about the screenshot's center |
+| `frame` | Device frame around the screenshot: `{ "type": "phone" }` and so on. See [device frames](frames.md). Default none |
 
 ## Screens
 
@@ -119,7 +120,8 @@ weights use the nearest. `align` is `left`, `center` or `right`.
   `default` to a path. The lookup order is size id, then class, then `default`.
 - `headline`, `subtitle`: a plain string (same in every locale) or a map from locale to text. See
   [localization](localization.md).
-- `background`, `shot`: optional overrides of the template. `shot` overrides field by field.
+- `background`, `shot`: optional overrides of the template. `shot` overrides field by field (a `frame`
+  replaces the template's frame as a whole).
 - `text`: optional override of the text block's `offset_x`, `offset_y` and `scale`, field by field
   (the editor writes it when you drag or resize text on one screen only).
 - `sizes`: size ids, classes (`phone`, `tablet`, `wide`) or stores (`app-store`, `play-store`) this screen
