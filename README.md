@@ -2,7 +2,7 @@
 
 Turn raw app screenshots into finished App Store and Google Play listing images: padding, backgrounds,
 rounded corners, shadows, headlines, and every store size in one go. A native Rust app and
-command-line tool from [Weird Brains](https://weirdbrains.com).
+command-line tool from [Weird Brains](https://weirdbrains.com). Website: [shotsmith.weirdbrains.com](https://shotsmith.weirdbrains.com/).
 
 Status: the render core, the `shotsmith` command line, the `shotsmith-editor` desktop editor, device frames
 and multi-screenshot layouts, localization and the fastlane export work (milestones 1 to 4). Packaging and

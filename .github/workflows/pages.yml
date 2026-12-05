@@ -1,0 +1,66 @@
+# Build the Jaspr site (site/) and deploy it to GitHub Pages from main, served at
+# https://shotsmith.weirdbrains.com (site/web/CNAME). Same pattern as the other Weird Brains sites.
+name: Pages
+
+on:
+  push:
+    branches: ['main']
+    paths: ['site/**', 'docs/store-sizes.md', 'README.md', 'BRAND.md', 'brand/**', '.github/workflows/pages.yml']
+  pull_request:
+    paths: ['site/**', 'docs/store-sizes.md', 'README.md', 'BRAND.md', 'brand/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: "3.14.0"
+      - name: Activate jaspr CLI
+        run: dart pub global activate jaspr_cli 0.24.0-beta.1
+      - run: dart pub get
+      - run: dart analyze
+      - name: The store sizes page matches docs/store-sizes.md
+        run: python3 tool/gen_sizes.py --check
+      - name: Every reference to another document or URL is a link
+        run: python3 tool/check_links.py
+      - name: Build the static site
+        run: jaspr build --sitemap-domain https://shotsmith.weirdbrains.com
+      - name: Check the output
+        run: |
+          for p in index.html download/index.html docs/index.html store-sizes/index.html sitemap.xml CNAME \
+                   favicon.svg images/social.png images/gallery/iphone-set.png images/editor/editor-dark.png; do
+            test -f "build/jaspr/$p" || { echo "missing $p"; exit 1; }
+          done
+          grep -q 'ios-iphone-6.9' build/jaspr/store-sizes/index.html
+          grep -q 'href="https://weirdbrains.com"' build/jaspr/index.html
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: site/build/jaspr
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

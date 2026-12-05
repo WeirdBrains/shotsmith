@@ -1,0 +1,79 @@
+/* Shotsmith site. Brand tokens from BRAND.md (Temper); Inter is self-hosted (SIL OFL, fonts/LICENSE-Inter.txt). */
+@font-face { font-family: "Inter"; src: url("fonts/InterVariable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+:root {
+  --bg: #101217; --bg-deep: #0C0E12; --card: #1B1E26; --raised: #242833; --border: #2A2F3A;
+  --text: #E8ECF3; --text-muted: #8D94A3; --primary: #4C82F7; --primary-hover: #6E9AF9; --accent: #F2CF6B;
+  --temper: linear-gradient(90deg, #F2CF6B, #D9864A 35%, #9A63E0 70%, #4C82F7);
+  --radius: 0.6rem; --wrap: 74rem; --gutter: clamp(1rem, 5vw, 1.25rem);
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: "Inter", ui-sans-serif, system-ui, sans-serif; font-size: 1.0625rem; line-height: 1.65; -webkit-font-smoothing: antialiased; }
+a { color: var(--primary); text-decoration: none; }
+a:hover { color: var(--primary-hover); text-decoration: underline; }
+code, pre { font-family: var(--mono); font-size: 0.9em; }
+code { background: rgba(255,255,255,.06); border: 1px solid var(--border); border-radius: .3rem; padding: .05rem .35rem; overflow-wrap: anywhere; }
+pre { background: var(--bg-deep); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.2rem; overflow-x: auto; line-height: 1.5; max-width: 100%; }
+pre code { background: none; border: 0; padding: 0; overflow-wrap: normal; }
+img, svg { max-width: 100%; }
+.wrap { width: 100%; max-width: var(--wrap); margin: 0 auto; padding-inline: var(--gutter); }
+.skip-link { position: absolute; left: -999px; top: .5rem; background: var(--primary); color: #fff; padding: .4rem .8rem; border-radius: var(--radius); z-index: 50; }
+.skip-link:focus { left: .5rem; }
+
+.site-header { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+.header-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: .6rem; flex-wrap: wrap; }
+.logo img { height: 2.2rem; display: block; width: auto; }
+.site-nav { display: flex; gap: 1.2rem; flex-wrap: wrap; align-items: center; font-size: .95rem; }
+.site-nav a { color: var(--text-muted); padding: .2rem 0; border-bottom: 2px solid transparent; }
+.site-nav a:hover, .site-nav a.active { color: var(--text); border-bottom-color: var(--accent); text-decoration: none; }
+
+.hero { padding-block: clamp(2.5rem, 8vw, 5rem) clamp(2rem, 6vw, 3.5rem); text-align: center; }
+.hero-mark { width: clamp(9rem, 26vw, 14rem); height: auto; margin-bottom: 1rem; }
+.eyebrow { display: inline-block; color: var(--accent); font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; }
+h1 { font-size: clamp(2rem, 5.5vw, 3.3rem); line-height: 1.12; margin: .5rem auto 1rem; max-width: 22ch; letter-spacing: -.02em; }
+h2 { font-size: clamp(1.4rem, 3vw, 1.9rem); line-height: 1.2; margin: 0 0 .5rem; }
+h3 { margin: 0 0 .4rem; font-size: 1.1rem; }
+.lede { color: var(--text-muted); font-size: 1.15rem; max-width: 46rem; margin: 0 auto 1.5rem; }
+.page-hero { padding-block: clamp(2rem, 6vw, 3.5rem) 1rem; }
+.page-hero h1, .page-hero .lede { margin-inline: 0; max-width: 46rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; justify-content: center; margin-top: 1.5rem; }
+.actions.left { justify-content: flex-start; }
+.button { display: inline-block; padding: .6rem 1.2rem; border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font-weight: 600; }
+.button:hover { border-color: var(--primary); color: var(--text); text-decoration: none; background: var(--raised); }
+.button.solid { background: var(--primary); border-color: var(--primary); color: #fff; }
+.button.solid:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+
+.section { padding-block: clamp(2rem, 6vw, 3.5rem); }
+.band { background: var(--bg-deep); border-block: 1px solid var(--border); }
+.section-head { max-width: 48rem; margin-bottom: 1.5rem; }
+.section-head h2::after { content: ""; display: block; width: 4rem; height: 4px; border-radius: 2px; background: var(--temper); margin-top: .6rem; }
+.section-head p { color: var(--text-muted); margin: .8rem 0 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.1rem 1.2rem; }
+.card p { margin: 0; color: var(--text-muted); font-size: .98rem; }
+a.link-card { color: var(--text); display: block; }
+a.link-card:hover { border-color: var(--primary); text-decoration: none; background: var(--raised); }
+a.link-card h3 { color: var(--primary); }
+.shots, .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1rem; }
+.shot { margin: 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
+.shot img { display: block; width: 100%; height: auto; }
+.shot.wide { grid-column: 1 / -1; }
+.gallery .shot:not(.wide) img { flex: 1; object-fit: contain; background: var(--bg-deep); }
+.shot figcaption { padding: .6rem .9rem; color: var(--text-muted); font-size: .9rem; }
+
+.doc { padding-block: 1rem 3rem; }
+.doc .grid { margin-bottom: 2rem; }
+.prose { max-width: 56rem; }
+.prose h2 { margin-top: 2rem; }
+.prose h3 { margin-top: 1.4rem; }
+table { width: 100%; border-collapse: collapse; font-size: .95rem; display: block; overflow-x: auto; }
+th, td { text-align: left; padding: .6rem .7rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--text-muted); font-weight: 600; }
+td code { white-space: nowrap; }
+
+.site-footer { border-top: 1px solid var(--border); padding-block: 1.5rem; color: var(--text-muted); font-size: .92rem; }
+.footer-inner { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.footer-inner p { margin: 0; } .footer-links { display: flex; gap: 1.2rem; flex-wrap: wrap; }
