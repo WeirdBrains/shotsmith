@@ -77,7 +77,7 @@ pub fn window(ed: &mut Editor, ctx: &egui::Context) {
             egui::Grid::new("font-packs").striped(true).num_columns(3).show(ui, |ui| {
                 for p in ed.fonts_window.packs {
                     let scripts: Vec<&str> = p.scripts.iter().map(|s| s.name()).collect();
-                    ui.label(format!("{} ({})", p.label, scripts.join(", ")));
+                    ui.label(format!("{} ({})", p.family, scripts.join(", ")));
                     let have = p.installed(&dir);
                     let wanted = p.scripts.iter().any(|s| needed.contains(s));
                     if have {

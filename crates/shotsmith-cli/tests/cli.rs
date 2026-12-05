@@ -343,7 +343,7 @@ fn text_exports_and_imports_for_translators() {
     let o = shotsmith(&["import-text", &p, fr.to_str().unwrap(), "--locale", "fr"]);
     assert!(o.status.success(), "{}", s(&o.stderr));
     assert!(s(&o.stdout).contains("added locale fr"));
-    assert!(s(&o.stderr).contains("fr: 7 strings still untranslated"), "{}", s(&o.stderr));
+    assert!(s(&o.stderr).contains("fr: 8 strings still untranslated"), "{}", s(&o.stderr));
     let missing = shotsmith(&["export-text", &p, "--locale", "fr", "--missing"]);
     assert!(!s(&missing.stdout).contains("today.headline"));
     assert!(s(&missing.stdout).contains("today.subtitle"));

@@ -2,6 +2,38 @@
 
 Running notes for whoever picks up Shotsmith next. Dated entries, newest first.
 
+## 2026-12-05: milestone 4 done (localization, fastlane, store limits, fonts)
+
+- Commits on main, in order: text export and import (CSV and JSON) with the Translations window; per-locale
+  screen changes; rich text, auto color, scrims and contrast notes; fit limits, auto-shrink and
+  right-to-left mirroring; badges and callouts; store limits (`check`); the fastlane layout; recommended
+  fonts; then the example, gallery, PLAN and this entry. See `git log`.
+- What works: see the M4 section of [PLAN.md](PLAN.md) and the guides
+  ([localization](docs/localization.md), [export](docs/export.md), [rendering](docs/rendering.md),
+  [cli](docs/cli.md), [editor](docs/editor.md)).
+- Design: strings are addressed `SCREEN.headline`, `.subtitle` and `.badge-N` (core `strings`); a
+  per-locale override is merged over the screen by `Screen::for_locale`, so layout and validation see one
+  screen; render notes (contrast, fit, missing glyphs, off canvas, store sizes) are collected per image and
+  grouped per screen and locale in `export::Report`; the fastlane layout is only different paths (and
+  locale names) from `export::plan`, so rendering is shared; `store::check_output` reads both layouts back
+  from disk. Fonts are installed by `fonts::install` behind a `Fetcher` trait (curl, a mirror folder or a
+  test double) and checked against SHA-256 sums pinned in `fonts_catalog.rs`.
+- Fastlane facts used (fastlane sources and docs, 2026-12-05): `deliver` reads every PNG or JPEG in
+  `fastlane/screenshots/LANGUAGE`, finds the device by pixel size and orders by file name; `supply` reads
+  `fastlane/metadata/android/LANGUAGE/images/{phone,sevenInch,tenInch}Screenshots/*` and one
+  `featureGraphic` file. Language lists are copied into `fastlane.rs`; update them with fastlane's.
+- Checks run (Linux x86_64 only): fmt, clippy `-D warnings`, `cargo test --workspace` (kittest editor tests
+  for every new window and control, CLI end-to-end for text, check, fastlane and fonts). Fonts were also
+  installed from a local mirror of the real files and rendered in Arabic and Japanese; the live download path
+  (`curl`) is exercised by the user's first `add-font`, not by tests. Screenshots were taken in a virtual X
+  display with a clean environment.
+- Known gaps: no XLIFF or Apple `.strings` import and export; no template library or `new --template`;
+  badges cannot be dragged on the canvas; right-to-left does not mirror offsets or panoramas; contrast
+  notes sample the rendered pixels, so they appear at render time and in the editor preview, not in
+  `validate`; the example's orange stop was darkened so its headline passes the contrast note; the font
+  download needs `curl` (or `--mirror`).
+- Next: milestone 5 (packaging and release), and the deferred items above on request.
+
 ## 2026-12-05: milestone 3 done (frames, gradients, groups, panoramas)
 
 - Commits on main: asset file watching, radial gradients and background presets, device frames, hero

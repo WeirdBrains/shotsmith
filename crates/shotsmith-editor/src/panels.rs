@@ -99,7 +99,7 @@ pub fn layers(ed: &mut Editor, ui: &mut Ui) {
             };
             match loc.get(&ed.locale, &p.default_locale) {
                 Some(t) if !t.trim().is_empty() => {
-                    let t: String = t.chars().take(22).collect();
+                    let t: String = shotsmith_core::text::plain_text(t).chars().take(22).collect();
                     format!(" \u{2014} {t}")
                 }
                 _ => " (empty)".into(),

@@ -64,7 +64,7 @@ pub fn window(ed: &mut Editor, ctx: &egui::Context) {
                             let has = loc.has(l);
                             let mut s = if has { loc.get(l, l).unwrap_or_default().to_string() } else { String::new() };
                             let hint = if has { String::new() } else { "missing".to_string() };
-                            let r = ui.add(egui::TextEdit::singleline(&mut s).desired_width(170.0).hint_text(hint).id_salt((key, l)));
+                            let r = ui.add_sized([180.0, 20.0], egui::TextEdit::singleline(&mut s).hint_text(hint).id_salt((key, l)));
                             let r = r.on_hover_text(format!("{key} ({l})"));
                             if r.changed() {
                                 edit::set_localized(loc, l, &locales, &s);

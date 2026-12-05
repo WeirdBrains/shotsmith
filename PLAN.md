@@ -137,15 +137,16 @@ out/
   play-store/play-feature/en/01-home.png   # feature graphic: one per screen marked as feature
 ```
 
-From M4 a `--layout fastlane` option writes the fastlane `deliver` and `supply` directory layouts
+Since M4, a `--layout fastlane` option writes the fastlane `deliver` and `supply` directory layouts
 (`fastlane/screenshots/<locale>/` and `fastlane/metadata/android/<locale>/images/...`) so the output
 uploads as is.
 
 ### 3.6 Localization
 
 Every text string is a map from locale to text (a plain string means "all locales"). The renderer
-falls back to the default locale and reports missing translations. M4 adds per-locale screenshots,
-right-to-left text, strings import/export (XLIFF and plain JSON) and the fastlane layout.
+falls back to the default locale and reports missing translations. M4 added per-locale screens
+(screenshots, groups, backgrounds, nudges), right-to-left mirroring, text import and export (CSV and JSON)
+and the fastlane layout.
 
 ## 4. Architecture
 
@@ -290,17 +291,28 @@ passing, and the work pushed to main.
   rectangle, automatic detection of the transparent screen and an editor window to drag it; radial and
   multi-stop gradients with presets; shadow and tilt presets; groups (`overlap`, `fan`, `row`) of up to
   three screenshots; panoramas over up to five screens; asset files are watched and reloaded. Deferred:
-  a foldable frame, background blur, multiple shadows, glow and borders, and the text items (per-line
-  styles, contrast helpers, badges and callouts).
+  a foldable frame, background blur, multiple shadows, glow and borders. The text items (per-line
+  styles, contrast helpers, badges and callouts) moved to M4.
 
-### M4: localization and fastlane export
+### M4: localization and fastlane export (done)
 
-- Locale management in the editor, strings import and export (XLIFF, JSON), missing-translation
-  report, per-locale screenshots, right-to-left support.
-- `--layout fastlane` for `deliver` and `supply`, with metadata directory names matching fastlane's
-  locale codes.
-- Template library (a few good starting templates) and project templates from the CLI (`new
-  --template NAME`).
+- Locales: add and remove in the editor; a Translations window and `export-text` / `import-text` for
+  translators (CSV, and JSON nested or flat per locale), with `--missing`, `--dry-run` and locales added on
+  import; per-locale screens (`by_locale`: screenshot, group, background, nudges); right-to-left mirroring.
+- Text: fit limits (`max_lines`, `max_height`) with notes and auto-shrink, notes for text off the canvas
+  and for characters no loaded font covers; the text items from M3: rich spans (`**strong**`,
+  `==accent==`, `^^big^^`), auto text color, scrims and contrast notes, and badges and callouts.
+- Fastlane: `--layout fastlane` for `deliver` (`fastlane/screenshots/LOCALE`) and `supply`
+  (`fastlane/metadata/android/LOCALE/images`), verified against fastlane's sources and docs, with locale
+  names mapped to fastlane's (`export.locale_map` for the rest).
+- Store limits: `shotsmith check` (pixel sizes per device, alpha, file size, counts per device and locale),
+  count warnings in `validate`, size notes on render and after an editor export.
+- Fonts: `shotsmith fonts` and `add-font` (and an editor window) download Noto Sans packs for Arabic,
+  Hebrew, Devanagari, Bengali, Tamil, Thai, Japanese, Korean and Chinese on request, verified against
+  pinned checksums, with licenses and sources recorded.
+- Deferred: the template library and `new --template NAME` (moves to M5 with packaging, or sooner on
+  request); XLIFF and Apple `.strings` import and export; canvas dragging for badges; mirroring offsets and
+  panoramas for right-to-left locales.
 
 ### M5: packaging and release
 
@@ -333,7 +345,7 @@ passing, and the work pushed to main.
   display class; Google's tablet rules changed to 9:16 and 16:9). The catalog carries sources and a
   verification date, and `shotsmith sizes` prints them.
 - **Text coverage.** The bundled font covers Latin, Greek and Cyrillic. CJK, Arabic, Hebrew and
-  Indic scripts need a project font; M4 will document recommended OFL fonts and may add an opt-in
-  font download.
+  Indic scripts need a project font; since M4 `shotsmith add-font` downloads recommended OFL fonts
+  on request (with `curl`, or from a folder with `--mirror`), and nothing is fetched otherwise.
 - **Editor accessibility** in egui is limited; revisit in M2 and M5.
 - **Foldable and Wear OS, Android XR, TV** Play sizes are out of scope until asked for.

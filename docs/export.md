@@ -98,12 +98,8 @@ delete other files in the output directory.
 ```sh
 shotsmith validate my-listing --strict
 shotsmith render my-listing --out build/store --quiet
+shotsmith check build/store --strict
 ```
 
 `validate --strict` fails on warnings too (missing translations, missing screenshots for a size). Because
 rendering is deterministic, the images can be committed and diffed.
-
-## Not yet
-
-The fastlane layout (`fastlane/screenshots/<locale>/` and `fastlane/metadata/android/<locale>/images/`) is
-planned for milestone 4 in [PLAN.md](../PLAN.md).

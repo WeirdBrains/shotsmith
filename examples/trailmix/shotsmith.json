@@ -28,7 +28,8 @@
       "size": 84.0,
       "color": "#ffffff",
       "align": "center",
-      "line_height": 1.08
+      "line_height": 1.08,
+      "accent": "#ffd60a"
     },
     "subtitle": {
       "weight": 600,
@@ -110,8 +111,8 @@
         "tablet": "assets/tablet-activity.png"
       },
       "headline": {
-        "de": "Jede Bewegung zählt",
-        "en": "Every move counts"
+        "de": "Jede ==Bewegung== zählt",
+        "en": "Every ==move== counts"
       },
       "subtitle": {
         "de": "Laufen, Radfahren, Schwimmen und mehr",
@@ -134,7 +135,22 @@
       "shot": {
         "offset_x": 10.0,
         "rotation": -5.0
-      }
+      },
+      "badges": [
+        {
+          "text": {
+            "de": "Neu",
+            "en": "New"
+          },
+          "kind": "pill",
+          "x": 0.8,
+          "y": 0.3,
+          "size": 34.0,
+          "weight": 700,
+          "color": "#ffd60a",
+          "text_color": "#111418"
+        }
+      ]
     },
     {
       "id": "insights",

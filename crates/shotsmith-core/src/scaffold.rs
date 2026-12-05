@@ -5,7 +5,7 @@ use std::path::Path;
 
 use crate::error::{Error, Result};
 use crate::project::{
-    Arrangement, Background, Cutout, Frame, FrameKind, Localized, PROJECT_FILE, Project, Screen, ScreenshotRef, ShotOverride, Stop,
+    Arrangement, Background, Badge, Cutout, Frame, FrameKind, Localized, PROJECT_FILE, Project, Screen, ScreenshotRef, ShotOverride, Stop,
 };
 use crate::render::encode_png;
 use crate::samples::{self, SampleKind};
@@ -31,6 +31,8 @@ pub fn example_project(name: &str) -> Project {
     let mut p = Project::new(name);
     p.locales = vec!["en".into(), "de".into()];
     p.template.shot.frame = Frame { kind: FrameKind::Auto, cutout: Cutout::Pill, ..Frame::default() };
+    // ==accent== spans in the headlines use this color.
+    p.template.headline.accent = Some("#ffd60a".parse().expect("color"));
     let shot = |k: SampleKind| {
         ScreenshotRef::ByClass(BTreeMap::from([
             ("phone".to_string(), format!("assets/phone-{}.png", k.name())),
@@ -50,7 +52,7 @@ pub fn example_project(name: &str) -> Project {
         (
             SampleKind::Activity,
             "activity",
-            loc("Every move counts", "Jede Bewegung zählt"),
+            loc("Every ==move== counts", "Jede ==Bewegung== zählt"),
             loc("Runs, rides, swims and more", "Laufen, Radfahren, Schwimmen und mehr"),
             Some(lin(160.0, "#0f3d3e", "#14b8a6")),
             Some(ShotOverride { rotation: Some(-5.0), offset_x: Some(10.0), ..Default::default() }),
@@ -102,6 +104,10 @@ pub fn example_project(name: &str) -> Project {
     p.screens[0].group = vec![shot(SampleKind::Activity), shot(SampleKind::Insights)];
     p.screens[0].shot = Some(ShotOverride { arrangement: Some(Arrangement::Fan), scale: Some(1.18), offset_y: Some(110.0), ..Default::default() });
     p.screens[2].panorama = 2;
+    // A "New" badge on the second screen's Month tab, with its own German text.
+    let mut new = Badge::new("New", 0.80, 0.30);
+    new.text = loc("New", "Neu");
+    p.screens[1].badges = vec![new];
     p
 }
 

@@ -304,7 +304,7 @@ mod tests {
         let mut p = example_project("T");
         let nested = export(&p, Format::Json, &ExportFilter::default()).unwrap();
         let v: Value = serde_json::from_str(&nested).unwrap();
-        assert_eq!(v["activity.headline"]["de"], "Jede Bewegung zählt");
+        assert_eq!(v["activity.headline"]["de"], "Jede ==Bewegung== zählt");
         let flat = export(&p, Format::Json, &ExportFilter { locale: Some("de".into()), missing: false }).unwrap();
         let v: Value = serde_json::from_str(&flat).unwrap();
         assert_eq!(v["today.headline"], "Dein Tag auf einen Blick");
@@ -325,14 +325,15 @@ mod tests {
     #[test]
     fn badge_text_is_exported_and_imported() {
         let mut p = example_project("T");
+        // The example's second screen has a badge already; add a second one with one text for all locales.
         p.screens[1].badges.push(crate::project::Badge::new("New", 0.5, 0.1));
         let csv = export(&p, Format::Csv, &ExportFilter::default()).unwrap();
-        assert!(csv.contains("activity.badge-1,New,New\n"), "{csv}");
-        let r = import(&mut p, "key,de\nactivity.badge-1,Neu\nactivity.badge-2,x\n", Format::Csv, None).unwrap();
+        assert!(csv.contains("activity.badge-1,New,Neu\n") && csv.contains("activity.badge-2,New,New\n"), "{csv}");
+        let r = import(&mut p, "key,de\nactivity.badge-2,Neu\nactivity.badge-3,x\n", Format::Csv, None).unwrap();
         assert_eq!(r.changed, 1);
-        assert_eq!(r.unknown_keys, vec!["activity.badge-2".to_string()]);
-        assert_eq!(p.screens[1].badges[0].text.get("de", "en"), Some("Neu"));
-        assert_eq!(p.screens[1].badges[0].text.get("en", "en"), Some("New"));
+        assert_eq!(r.unknown_keys, vec!["activity.badge-3".to_string()]);
+        assert_eq!(p.screens[1].badges[1].text.get("de", "en"), Some("Neu"));
+        assert_eq!(p.screens[1].badges[1].text.get("en", "en"), Some("New"));
     }
 
     #[test]

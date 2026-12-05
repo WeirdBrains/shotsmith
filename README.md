@@ -4,9 +4,9 @@ Turn raw app screenshots into finished App Store and Google Play listing images:
 rounded corners, shadows, headlines, and every store size in one go. A native Rust app and
 command-line tool from [Weird Brains](https://weirdbrains.com).
 
-Status: the render core, the `shotsmith` command line (milestone 1) and the `shotsmith-editor` desktop
-editor (milestone 2) work. Device frames and multi-screenshot layouts are next. See [PLAN.md](PLAN.md)
-for the roadmap and design.
+Status: the render core, the `shotsmith` command line, the `shotsmith-editor` desktop editor, device frames
+and multi-screenshot layouts, localization and the fastlane export work (milestones 1 to 4). Packaging and
+release are next. See [PLAN.md](PLAN.md) for the roadmap and design.
 
 ## What it makes
 
@@ -45,6 +45,9 @@ shotsmith render my-listing/shotsmith.json --out out
 - `shotsmith sizes` lists the store sizes and where each one was checked.
 - `shotsmith validate my-listing/shotsmith.json` checks a project (good for CI).
 - `shotsmith render ... --size play-feature --locale de` renders a subset.
+- `shotsmith render ... --layout fastlane --out my-app` writes the folders fastlane's `deliver` and `supply` upload from.
+- `shotsmith check out` checks rendered images against the stores' size, alpha, file-size and count limits.
+- `shotsmith export-text` and `import-text` round-trip the text through CSV or JSON for translators.
 
 ## Documentation
 
