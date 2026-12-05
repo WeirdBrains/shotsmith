@@ -76,6 +76,7 @@ pub fn example_project(name: &str) -> Project {
             subtitle,
             background,
             shot: shot_override,
+            text: None,
             // The first screen is also the Play feature graphic.
             sizes: (i == 0).then(|| vec!["app-store".into(), "play-store".into()]),
         });

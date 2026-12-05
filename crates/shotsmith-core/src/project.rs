@@ -194,6 +194,61 @@ pub struct TextBlock {
     pub gap: f32,
     /// Width of the text column as a fraction of the canvas width (side layout).
     pub side_width: f32,
+    /// Horizontal nudge of the text in design units, applied after layout (the screenshot does not move).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub offset_x: f32,
+    /// Vertical nudge of the text in design units, applied after layout.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub offset_y: f32,
+    /// Scale of the text's font sizes and gap (1 is unchanged).
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub scale: f32,
+}
+
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+fn is_one(v: &f32) -> bool {
+    *v == 1.0
+}
+
+/// Per-screen overrides of the template's text nudge and scale. Absent fields inherit.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextOverride {
+    /// Override of `offset_x`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset_x: Option<f32>,
+    /// Override of `offset_y`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset_y: Option<f32>,
+    /// Override of `scale`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f32>,
+}
+
+impl TextOverride {
+    /// True when nothing is overridden.
+    pub fn is_empty(&self) -> bool {
+        *self == TextOverride::default()
+    }
+}
+
+impl TextBlock {
+    /// The block with `o` applied on top.
+    pub fn with_override(&self, o: &TextOverride) -> TextBlock {
+        TextBlock {
+            offset_x: o.offset_x.unwrap_or(self.offset_x),
+            offset_y: o.offset_y.unwrap_or(self.offset_y),
+            scale: o.scale.unwrap_or(self.scale),
+            ..self.clone()
+        }
+    }
 }
 
 /// A drop shadow. A fully transparent color disables it.
@@ -277,6 +332,13 @@ pub struct ShotOverride {
     pub rotation: Option<f32>,
 }
 
+impl ShotOverride {
+    /// True when nothing is overridden.
+    pub fn is_empty(&self) -> bool {
+        *self == ShotOverride::default()
+    }
+}
+
 impl ShotStyle {
     /// The style with `o` applied on top.
     pub fn with_override(&self, o: &ShotOverride) -> ShotStyle {
@@ -337,7 +399,16 @@ impl Default for Template {
                 align: TextAlign::Center,
                 line_height: 1.3,
             },
-            text: TextBlock { position: TextPosition::Start, margin_y: 120.0, margin_x: 70.0, gap: 26.0, side_width: 0.46 },
+            text: TextBlock {
+                position: TextPosition::Start,
+                margin_y: 120.0,
+                margin_x: 70.0,
+                gap: 26.0,
+                side_width: 0.46,
+                offset_x: 0.0,
+                offset_y: 0.0,
+                scale: 1.0,
+            },
             shot: ShotStyle {
                 padding: 90.0,
                 radius: 70.0,
@@ -442,12 +513,39 @@ pub struct Screen {
     /// Screenshot style override for this screen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shot: Option<ShotOverride>,
+    /// Text nudge and scale override for this screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<TextOverride>,
     /// Sizes this screen renders at: size ids, classes or stores. Absent means every size that is not opt-in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sizes: Option<Vec<String>>,
 }
 
 impl Screen {
+    /// A screen with one screenshot for every size and no text.
+    pub fn new(id: &str, screenshot: &str) -> Screen {
+        Screen {
+            id: id.to_string(),
+            screenshot: ScreenshotRef::Path(screenshot.to_string()),
+            headline: Localized::default(),
+            subtitle: Localized::default(),
+            background: None,
+            shot: None,
+            text: None,
+            sizes: None,
+        }
+    }
+
+    /// The template's text block with this screen's override applied.
+    pub fn text_block(&self, template: &Template) -> TextBlock {
+        template.text.with_override(&self.text.unwrap_or_default())
+    }
+
+    /// The template's screenshot style with this screen's override applied.
+    pub fn shot_style(&self, template: &Template) -> ShotStyle {
+        template.shot.with_override(&self.shot.clone().unwrap_or_default())
+    }
+
     /// True if this screen renders at `size`.
     pub fn applies_to(&self, size: &SizeSpec) -> bool {
         match &self.sizes {
@@ -638,6 +736,9 @@ impl Project {
                 let merged = self.template.shot.with_override(o);
                 Self::validate_shot(&merged, &at, &mut out);
             }
+            if s.text.is_some() {
+                Self::validate_text_nudge(&s.text_block(&self.template), &at, &mut out);
+            }
             // Every size the screen renders at needs a screenshot.
             for size in sizes::CATALOG.iter().filter(|z| s.applies_to(z)) {
                 let wanted = self.export.sizes.is_empty() && size.default || self.export.sizes.iter().any(|x| x == size.id) || s.sizes.is_some();
@@ -729,7 +830,20 @@ impl Project {
                 err(out, format!("{at}: text.{n} must be between 0 and 2000"));
             }
         }
+        Self::validate_text_nudge(&t.text, at, out);
         Self::validate_shot(&t.shot, at, out);
+    }
+
+    fn validate_text_nudge(t: &TextBlock, at: &str, out: &mut Vec<Issue>) {
+        let err = |out: &mut Vec<Issue>, m: String| out.push(Issue { severity: Severity::Error, message: m });
+        if !(0.1..=5.0).contains(&t.scale) {
+            err(out, format!("{at}: text.scale must be between 0.1 and 5"));
+        }
+        for (n, v) in [("offset_x", t.offset_x), ("offset_y", t.offset_y)] {
+            if !v.is_finite() || v.abs() > 5000.0 {
+                err(out, format!("{at}: text.{n} must be a number between -5000 and 5000"));
+            }
+        }
     }
 
     fn validate_shot(s: &ShotStyle, at: &str, out: &mut Vec<Issue>) {
@@ -808,6 +922,7 @@ mod tests {
             subtitle: Localized::default(),
             background: None,
             shot: None,
+            text: None,
             sizes: None,
         });
         p

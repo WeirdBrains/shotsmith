@@ -91,12 +91,43 @@ pub struct Scene {
     pub width: u32,
     /// Canvas height in pixels.
     pub height: u32,
+    /// Pixels per design unit in this scene (side layouts include `side_scale`).
+    pub unit: f32,
     /// Background.
     pub background: SceneBackground,
     /// The screenshot, if any.
     pub shot: Option<ShotPlacement>,
     /// Text, headline first.
     pub texts: Vec<TextPlacement>,
+}
+
+/// The geometry of a scene without the images and shaped text: cheap to copy and to send between threads.
+/// The editor hit-tests and draws handles on it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Outline {
+    /// Canvas width in pixels.
+    pub width: u32,
+    /// Canvas height in pixels.
+    pub height: u32,
+    /// Pixels per design unit.
+    pub unit: f32,
+    /// The screenshot rectangle (before rotation) and its tilt in degrees.
+    pub shot: Option<(Rect, f32)>,
+    /// Text boxes, headline first.
+    pub texts: Vec<(TextRole, Rect)>,
+}
+
+impl Scene {
+    /// The scene's geometry.
+    pub fn outline(&self) -> Outline {
+        Outline {
+            width: self.width,
+            height: self.height,
+            unit: self.unit,
+            shot: self.shot.as_ref().map(|s| (s.rect, s.rotation)),
+            texts: self.texts.iter().map(|t| (t.role, t.rect)).collect(),
+        }
+    }
 }
 
 /// The inputs that stay fixed while many scenes are laid out.
@@ -179,14 +210,16 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
         .resolve(size)
         .ok_or_else(|| Error::Render(format!("screen {:?} has no screenshot for size {} (class {})", screen.id, size.id, size.class.name())))?;
     let image = ctx.assets.image(shot_path)?;
-    let style = t.shot.with_override(&screen.shot.clone().unwrap_or_default());
+    let style = screen.shot_style(t);
+    let tb = screen.text_block(t);
+    let tu = u * tb.scale;
     let background = scene_background(ctx, screen.background.as_ref().unwrap_or(&t.background))?;
 
-    let mx = t.text.margin_x * u;
+    let mx = tb.margin_x * u;
     let (text_w, text_x) = match layout_kind {
         LayoutKind::Side => {
-            let col = t.text.side_width * wf;
-            ((col - 2.0 * mx).max(1.0), if t.text.position == TextPosition::Start { mx } else { wf - col + mx })
+            let col = tb.side_width * wf;
+            ((col - 2.0 * mx).max(1.0), if tb.position == TextPosition::Start { mx } else { wf - col + mx })
         }
         _ => ((wf - 2.0 * mx).max(1.0), mx),
     };
@@ -194,10 +227,10 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
     let mut shaped: Vec<(TextRole, TextLayout)> = Vec::new();
     for (role, loc, st) in [(TextRole::Headline, &screen.headline, &t.headline), (TextRole::Subtitle, &screen.subtitle, &t.subtitle)] {
         if let Some(s) = loc.get(locale, &project.default_locale).filter(|s| !s.trim().is_empty()) {
-            shaped.push((role, text.layout(&text_spec(s, st, u), text_w)?));
+            shaped.push((role, text.layout(&text_spec(s, st, tu), text_w)?));
         }
     }
-    let gap = if shaped.len() == 2 { t.text.gap * u } else { 0.0 };
+    let gap = if shaped.len() == 2 { tb.gap * tu } else { 0.0 };
     let text_h: f32 = shaped.iter().map(|(_, l)| l.height).sum::<f32>() + gap;
     let has_text = !shaped.is_empty();
     let text_h = if has_text { text_h } else { 0.0 };
@@ -205,8 +238,8 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
     // Text block position and the region left for the screenshot.
     let (text_y, region, anchor_end) = match layout_kind {
         LayoutKind::Side => {
-            let col = t.text.side_width * wf;
-            let region = if t.text.position == TextPosition::Start {
+            let col = tb.side_width * wf;
+            let region = if tb.position == TextPosition::Start {
                 Rect { x: col, y: 0.0, w: wf - col, h: hf }
             } else {
                 Rect { x: 0.0, y: 0.0, w: wf - col, h: hf }
@@ -214,8 +247,8 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
             ((hf - text_h) / 2.0, if has_text { region } else { Rect { x: 0.0, y: 0.0, w: wf, h: hf } }, false)
         }
         _ => {
-            let my = t.text.margin_y * u;
-            match t.text.position {
+            let my = tb.margin_y * u;
+            match tb.position {
                 TextPosition::Start => {
                     let bottom = if has_text { my + text_h } else { 0.0 };
                     (my, Rect { x: 0.0, y: bottom, w: wf, h: hf - bottom }, false)
@@ -229,10 +262,10 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
     };
 
     let mut texts = Vec::new();
-    let mut y = text_y;
+    let mut y = text_y + tb.offset_y * u;
     for (role, layout) in shaped {
         let h = layout.height;
-        texts.push(TextPlacement { role, rect: Rect { x: text_x, y, w: text_w, h }, layout });
+        texts.push(TextPlacement { role, rect: Rect { x: text_x + tb.offset_x * u, y, w: text_w, h }, layout });
         y += h + gap;
     }
 
@@ -249,7 +282,7 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
         shadow: ShadowPx { dx: style.shadow.dx * u, dy: style.shadow.dy * u, sigma: style.shadow.blur * u / 2.0, color: style.shadow.color },
         image,
     };
-    Ok(Scene { width, height, background, shot: Some(shot), texts })
+    Ok(Scene { width, height, unit: u, background, shot: Some(shot), texts })
 }
 
 #[cfg(test)]

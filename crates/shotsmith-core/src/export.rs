@@ -85,6 +85,11 @@ pub fn plan(project: &Project, opts: &ExportOptions) -> Result<Vec<Job>> {
     Ok(jobs)
 }
 
+/// A sensible number of render threads: the available parallelism, at most 8.
+pub fn default_workers() -> usize {
+    std::thread::available_parallelism().map(|n| n.get().min(8)).unwrap_or(2)
+}
+
 /// Renders every job into `out_dir` using `workers` threads. Returns the files written, in job order.
 /// `on_done` is called after each file is written (from worker threads).
 pub fn run(

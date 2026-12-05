@@ -7,7 +7,7 @@ use tiny_skia::{FillRule, FilterQuality, Paint, Pattern, Pixmap, PixmapPaint, Sp
 
 use crate::assets::Assets;
 use crate::error::{Error, Result};
-use crate::layout::{self, Context, Scene, SceneBackground, ShotPlacement};
+use crate::layout::{self, Context, Outline, Scene, SceneBackground, ShotPlacement};
 use crate::project::{ImageFit, Project, Screen};
 use crate::raster::{self, Rect};
 use crate::sizes::SizeSpec;
@@ -23,11 +23,28 @@ pub struct Renderer<'a> {
 impl<'a> Renderer<'a> {
     /// A renderer for `project`, loading the project's fonts through `assets`.
     pub fn new(project: &'a Project, assets: Arc<Assets>) -> Result<Self> {
-        let mut fonts = Vec::new();
-        for f in &project.fonts {
-            fonts.push(assets.bytes(f)?);
-        }
-        Ok(Renderer { project, assets, text: TextEngine::new(fonts) })
+        let text = text_engine_for(project, &assets)?;
+        Ok(Renderer { project, assets, text })
+    }
+
+    /// A renderer reusing a font engine made by [`text_engine_for`] for a project with the same `fonts`.
+    /// Interactive front ends keep one engine across edits instead of reloading fonts every frame.
+    pub fn with_text_engine(project: &'a Project, assets: Arc<Assets>, text: TextEngine) -> Self {
+        Renderer { project, assets, text }
+    }
+
+    /// Gives the font engine back for reuse.
+    pub fn into_text_engine(self) -> TextEngine {
+        self.text
+    }
+
+    /// Renders a preview: the export pipeline on a canvas `scale` times the export size (see [`preview_dims`]).
+    /// Returns the image and the scene geometry in preview pixels.
+    pub fn preview(&mut self, screen: &Screen, size: &SizeSpec, locale: &str, landscape: bool, scale: f32) -> Result<(RgbImage, Outline)> {
+        let (w, h) = preview_dims(size, landscape, scale);
+        let mut scene = self.scene_sized(screen, size, w, h, locale)?;
+        let outline = scene.outline();
+        Ok((self.draw(&mut scene)?, outline))
     }
 
     /// The font engine, for callers that need to measure text.
@@ -67,6 +84,22 @@ impl<'a> Renderer<'a> {
         }
         Ok(flatten(&pm))
     }
+}
+
+/// The bundled font plus the project's fonts, loaded through `assets`.
+pub fn text_engine_for(project: &Project, assets: &Assets) -> Result<TextEngine> {
+    let mut fonts = Vec::new();
+    for f in &project.fonts {
+        fonts.push(assets.bytes(f)?);
+    }
+    Ok(TextEngine::new(fonts))
+}
+
+/// Canvas size of a preview at `scale` (clamped to 1/64 to 1) of the export size, at least 1 x 1 pixel.
+pub fn preview_dims(size: &SizeSpec, landscape: bool, scale: f32) -> (u32, u32) {
+    let (w, h) = size.dims(landscape);
+    let s = if scale.is_finite() { scale.clamp(1.0 / 64.0, 1.0) } else { 1.0 };
+    (((w as f32 * s).round() as u32).max(1), ((h as f32 * s).round() as u32).max(1))
 }
 
 fn draw_background(pm: &mut Pixmap, bg: &SceneBackground) {

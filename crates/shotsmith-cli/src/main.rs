@@ -62,7 +62,7 @@ fn render(a: RenderArgs) -> Result<ExitCode, Error> {
         eprintln!("shotsmith: {} images would be written to {}", jobs.len(), a.out.display());
         return Ok(ExitCode::SUCCESS);
     }
-    let workers = a.jobs.unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get().min(8)).unwrap_or(2)).max(1);
+    let workers = a.jobs.unwrap_or_else(export::default_workers).max(1);
     let quiet = a.quiet;
     let progress = move |_: &export::Job, p: &Path| {
         if !quiet {

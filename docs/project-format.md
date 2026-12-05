@@ -81,6 +81,8 @@ weights use the nearest. `align` is `left`, `center` or `right`.
 | `margin_x` | Left and right margin |
 | `gap` | Gap between headline and subtitle |
 | `side_width` | Width of the text column as a fraction of the canvas width (side layout) |
+| `offset_x`, `offset_y` | Nudge of the text after layout, in design units. Default `0`. The screenshot does not move |
+| `scale` | Multiplier for the font sizes and the gap. Default `1` |
 
 ### Screenshot style
 
@@ -114,6 +116,8 @@ weights use the nearest. `align` is `left`, `center` or `right`.
 - `headline`, `subtitle`: a plain string (same in every locale) or a map from locale to text. See
   [localization](localization.md).
 - `background`, `shot`: optional overrides of the template. `shot` overrides field by field.
+- `text`: optional override of the text block's `offset_x`, `offset_y` and `scale`, field by field
+  (the editor writes it when you drag or resize text on one screen only).
 - `sizes`: size ids, classes (`phone`, `tablet`, `wide`) or stores (`app-store`, `play-store`) this screen
   renders at. Without it a screen renders at every size except the opt-in ones. The Play feature graphic
   (`play-feature`) is opt-in: it renders only for screens that name it, because a listing has one feature

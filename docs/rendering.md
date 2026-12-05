@@ -34,6 +34,10 @@ After placement the screenshot is scaled by `shot.scale` about its center, moved
 `offset_y`, and tilted by `rotation` degrees about its center. Its rectangle is snapped to whole pixels so
 edges stay sharp.
 
+Text is laid out first with its font sizes and gap multiplied by `text.scale`; then, like the
+screenshot's offset, `text.offset_x` and `text.offset_y` move the text without changing where the
+screenshot goes.
+
 ## Drawing order
 
 1. Background: solid, linear gradient or image.

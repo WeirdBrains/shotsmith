@@ -32,6 +32,7 @@ fn fixture() -> (tempfile::TempDir, Project) {
         subtitle: Localized::default(),
         background: None,
         shot: None,
+        text: None,
         sizes: Some(vec!["app-store".into(), "play-store".into()]),
     });
     (dir, p)
@@ -302,4 +303,61 @@ fn project_fonts_are_loaded_and_unknown_families_fail() {
     p.template.headline.family = Some("Inter".into());
     let mut r = Renderer::new(&p, Arc::new(Assets::new(dir.path()))).unwrap();
     assert!(r.render(&p.screens[0], sizes::find("play-phone").unwrap(), "en", false).is_ok());
+}
+
+fn outline(dir: &Path, p: &Project, size: &str) -> shotsmith_core::layout::Outline {
+    let mut r = Renderer::new(p, Arc::new(Assets::new(dir))).unwrap();
+    let size = sizes::find(size).unwrap();
+    r.scene(&p.screens[0], size, "en", false).unwrap().outline()
+}
+
+#[test]
+fn text_offset_moves_the_text_but_not_the_screenshot() {
+    let (dir, mut p) = fixture();
+    with_headline(&mut p);
+    let before = outline(dir.path(), &p, "ios-iphone-6.9");
+    p.template.text.offset_x = 50.0;
+    p.template.text.offset_y = -20.0;
+    let after = outline(dir.path(), &p, "ios-iphone-6.9");
+    assert_eq!(before.shot, after.shot);
+    let (b, a) = (before.texts[0].1, after.texts[0].1);
+    assert!((a.x - b.x - 50.0 * 1.32).abs() < 0.01 && (a.y - b.y + 20.0 * 1.32).abs() < 0.01, "{b:?} -> {a:?}");
+    assert_eq!(after.unit, 1.32);
+}
+
+#[test]
+fn text_scale_grows_the_text_and_a_screen_override_wins() {
+    let (dir, mut p) = fixture();
+    with_headline(&mut p);
+    let base = outline(dir.path(), &p, "ios-iphone-6.9").texts[0].1.h;
+    p.template.text.scale = 2.0;
+    let big = outline(dir.path(), &p, "ios-iphone-6.9").texts[0].1.h;
+    assert!(big > base * 1.8, "{base} -> {big}");
+    p.screens[0].text = Some(shotsmith_core::project::TextOverride { scale: Some(1.0), ..Default::default() });
+    assert_eq!(outline(dir.path(), &p, "ios-iphone-6.9").texts[0].1.h, base);
+    assert!(p.validate(None).iter().all(|i| !i.message.contains("text.")));
+    p.screens[0].text = Some(shotsmith_core::project::TextOverride { scale: Some(0.0), ..Default::default() });
+    assert!(p.validate(None).iter().any(|i| i.message.contains("text.scale")));
+}
+
+#[test]
+fn previews_are_the_export_pipeline_at_a_smaller_scale() {
+    let (dir, mut p) = fixture();
+    with_headline(&mut p);
+    let size = sizes::find("ios-iphone-6.9").unwrap();
+    assert_eq!(shotsmith_core::render::preview_dims(size, false, 0.25), (330, 717));
+    assert_eq!(shotsmith_core::render::preview_dims(size, false, 7.0), (1320, 2868));
+    let assets = Arc::new(Assets::new(dir.path()));
+    let engine = shotsmith_core::render::text_engine_for(&p, &assets).unwrap();
+    let mut r = Renderer::with_text_engine(&p, Arc::clone(&assets), engine);
+    let (img, small) = r.preview(&p.screens[0], size, "en", false, 0.25).unwrap();
+    assert_eq!(img.dimensions(), (330, 717));
+    let full = r.scene(&p.screens[0], size, "en", false).unwrap().outline();
+    let (s, f) = (small.shot.unwrap().0, full.shot.unwrap().0);
+    assert!((s.x - f.x / 4.0).abs() <= 1.0 && (s.w - f.w / 4.0).abs() <= 1.0, "{s:?} vs {f:?}");
+    // The engine survives a round trip and renders the same pixels.
+    let engine = r.into_text_engine();
+    let mut again = Renderer::with_text_engine(&p, assets, engine);
+    let (img2, _) = again.preview(&p.screens[0], size, "en", false, 0.25).unwrap();
+    assert_eq!(img.as_raw(), img2.as_raw());
 }

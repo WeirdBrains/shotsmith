@@ -13,3 +13,5 @@ All notable changes to Shotsmith are recorded here, in the [Keep a Changelog](ht
 - Export of every screen at every size and locale as opaque RGB PNGs in store, device and locale folders.
 - `shotsmith` command line with `render`, `new`, `validate` and `sizes`, and man pages.
 - Example project with generated sample screenshots.
+- Text block `offset_x`, `offset_y` and `scale`, with per-screen `text` overrides, so text can be moved and resized like the screenshot.
+- Core support for interactive front ends: scene outlines (geometry for hit-testing), preview rendering at a reduced scale, and font engine reuse.
