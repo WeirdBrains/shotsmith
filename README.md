@@ -62,6 +62,10 @@ Shotsmith bundles Inter (SIL Open Font License 1.1, see
 same on every machine. A project can add its own fonts, and `shotsmith add-font` can download Noto Sans for
 Arabic, Hebrew, Indic, Thai, Japanese, Korean and Chinese text on request (nothing is downloaded otherwise).
 
+## Brand
+
+The logo, icons and colours are described in [BRAND.md](BRAND.md).
+
 ## License
 
 BSD-3-Clause, copyright Weird Brains LLC. See [LICENSE](LICENSE).

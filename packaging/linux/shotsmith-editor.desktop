@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Shotsmith
+GenericName=Store Screenshot Editor
+Comment=Frame and localize app screenshots for the App Store and Google Play
+Exec=shotsmith-editor %F
+Icon=shotsmith
+Terminal=false
+StartupWMClass=shotsmith-editor
+Categories=Graphics;Development;
+Keywords=screenshot;app store;google play;fastlane;localization;

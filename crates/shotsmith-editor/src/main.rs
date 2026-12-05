@@ -19,13 +19,17 @@ fn main() -> ExitCode {
             }
         };
     }
-    let viewport = egui::ViewportBuilder::default()
+    let mut viewport = egui::ViewportBuilder::default()
         .with_title("Shotsmith")
         .with_app_id("shotsmith-editor")
         .with_inner_size([1440.0, 900.0])
         .with_min_inner_size([960.0, 600.0])
         .with_decorations(false)
         .with_drag_and_drop(true);
+    // The window icon (brand/png/hicolor/256x256, copied by brand/tool/build.py).
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../assets/shotsmith-256.png")) {
+        viewport = viewport.with_icon(icon);
+    }
     let options = eframe::NativeOptions { viewport, ..Default::default() };
     let project = args.project.clone();
     let result = eframe::run_native(
