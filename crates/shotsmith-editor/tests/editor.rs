@@ -435,3 +435,28 @@ fn device_frames_are_picked_in_the_inspector_and_frame_images_find_their_screen(
     settle(&mut h);
     assert!(!h.state().frame_window.open);
 }
+
+#[test]
+fn group_screenshots_are_added_in_the_inspector_and_arranged() {
+    use shotsmith_core::project::Arrangement;
+    let src = tempfile::tempdir().unwrap();
+    let extra = src.path().join("extra.png");
+    image::RgbaImage::from_pixel(300, 600, image::Rgba([20, 200, 90, 255])).save(&extra).unwrap();
+    let (_d, proj, mut h) = opened(ScriptedDialogs { images: vec![vec![extra]], ..Default::default() });
+    // The Screen section is below the fold: scroll the button into view first.
+    h.get_by_label("Add to group\u{2026}").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Add to group\u{2026}").click();
+    settle(&mut h);
+    let s = &h.state().project().unwrap().screens[0];
+    assert_eq!(s.group.len(), 1);
+    assert!(proj.join("assets/extra.png").is_file());
+    assert_eq!(h.state().canvas.outline.as_ref().unwrap().others.len(), 1, "the preview shows the group");
+    h.get_by_label("Arrangement").click();
+    settle(&mut h);
+    h.get_by_label("Fan (sides tilted)").click();
+    settle(&mut h);
+    assert_eq!(h.state().project().unwrap().template.shot.arrangement, Arrangement::Fan);
+    let o = h.state().canvas.outline.clone().unwrap();
+    assert!(o.others[0].1 != o.shot.unwrap().1, "fanned out");
+}

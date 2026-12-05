@@ -9,7 +9,7 @@ use crate::assets::Assets;
 use crate::color::Color;
 use crate::error::{Error, Result};
 use crate::frame::{self, FramePlacement};
-use crate::project::{Background, Bleed, FrameKind, ImageFit, LayoutKind, Project, Screen, Stop, TextPosition, TextStyle};
+use crate::project::{Arrangement, Background, Bleed, FrameKind, ImageFit, LayoutKind, Project, Screen, ShotStyle, Stop, TextPosition, TextStyle};
 use crate::raster::Rect;
 use crate::sizes::SizeSpec;
 use crate::text::{TextEngine, TextLayout, TextSpec};
@@ -112,6 +112,8 @@ pub struct Scene {
     pub background: SceneBackground,
     /// The screenshot, if any.
     pub shot: Option<ShotPlacement>,
+    /// The screen's group screenshots, drawn before (behind) the main one.
+    pub others: Vec<ShotPlacement>,
     /// Text, headline first.
     pub texts: Vec<TextPlacement>,
 }
@@ -128,6 +130,8 @@ pub struct Outline {
     pub unit: f32,
     /// The screenshot rectangle (before rotation) and its tilt in degrees.
     pub shot: Option<(Rect, f32)>,
+    /// The group screenshots' rectangles and tilts. They move with the main screenshot.
+    pub others: Vec<(Rect, f32)>,
     /// Text boxes, headline first.
     pub texts: Vec<(TextRole, Rect)>,
 }
@@ -140,6 +144,7 @@ impl Scene {
             height: self.height,
             unit: self.unit,
             shot: self.shot.as_ref().map(|s| (s.rect, s.rotation)),
+            others: self.others.iter().map(|s| (s.rect, s.rotation)).collect(),
             texts: self.texts.iter().map(|t| (t.role, t.rect)).collect(),
         }
     }
@@ -287,6 +292,45 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
         y += h + gap;
     }
 
+    let main = piece(ctx, &style, image)?;
+    let mut others = Vec::new();
+    for g in &screen.group {
+        // A group screenshot without an entry for this size is left out (validation warns).
+        if let Some(path) = g.resolve(size) {
+            others.push(piece(ctx, &style, ctx.assets.image(path)?)?);
+        }
+    }
+    let boxes = group_boxes(style.arrangement, main.fit.aspect, &others.iter().map(|p| p.fit.aspect).collect::<Vec<_>>());
+    let (bx0, by0, bx1, by1) = bounds(&boxes);
+    let (bw, bh) = (bx1 - bx0, by1 - by0);
+    let g = place_shot(region, style.padding * u, bh / bw, style.bleed, anchor_end);
+    let k = g.w / bw;
+    let at = |b: &GroupBox| (g.x + (b.cx - bx0) * k, g.y + (b.cy - by0) * k);
+    let (mcx, mcy) = at(&boxes[0]);
+    let (ox, oy) = (style.offset_x * u, style.offset_y * u);
+    let mut placed = Vec::with_capacity(boxes.len());
+    for (b, p) in boxes.iter().zip(std::iter::once(main).chain(others)) {
+        let (pcx, pcy) = at(b);
+        let (rx, ry) = rotate(((pcx - mcx) * style.scale, (pcy - mcy) * style.scale), style.rotation);
+        let (cx, cy) = (mcx + ox + rx, mcy + oy + ry);
+        let w = (b.w * k * style.scale).round().max(1.0);
+        let h = (b.h * k * style.scale).round().max(1.0);
+        let rect = Rect { x: (cx - w / 2.0).round(), y: (cy - h / 2.0).round(), w, h };
+        placed.push(finish(p, &style, rect, style.rotation + b.rotation, u, style.scale * b.h / boxes[0].h));
+    }
+    let shot = placed.remove(0);
+    Ok(Scene { width, height, unit: u, background, shot: Some(shot), others: placed, texts })
+}
+
+/// One screenshot of a scene with its frame resolved.
+struct Piece {
+    image: Arc<RgbaImage>,
+    kind: FrameKind,
+    frame_image: Option<Arc<RgbaImage>>,
+    fit: frame::Fit,
+}
+
+fn piece(ctx: &Context<'_>, style: &ShotStyle, image: Arc<RgbaImage>) -> Result<Piece> {
     let kind = frame::resolve(style.frame.kind, image.width(), image.height());
     let frame_image = match (&style.frame.path, kind) {
         (Some(path), FrameKind::Image) => Some(ctx.assets.image(path)?),
@@ -310,41 +354,139 @@ pub fn compute(ctx: &Context<'_>, text: &mut TextEngine, screen: &Screen, size: 
         return Err(Error::Render("an image frame needs a screen rectangle".into()));
     }
     let fit = frame::fit(kind, &style.frame, image.width(), image.height(), frame_image.as_deref());
-    let base = place_shot(region, style.padding * u, fit.aspect, style.bleed, anchor_end);
-    let (cx, cy) = (base.x + base.w / 2.0 + style.offset_x * u, base.y + base.h / 2.0 + style.offset_y * u);
-    let w = (base.w * style.scale).round().max(1.0);
-    let h = (base.h * style.scale).round().max(1.0);
-    let rect = Rect { x: (cx - w / 2.0).round(), y: (cy - h / 2.0).round(), w, h };
-    let screen_rect = if kind == FrameKind::None || kind == FrameKind::Auto {
+    Ok(Piece { image, kind, frame_image, fit })
+}
+
+/// Places a piece at `rect` (the whole device, whole pixels). `size` scales the corner radius.
+fn finish(p: Piece, style: &ShotStyle, rect: Rect, rotation: f32, u: f32, size: f32) -> ShotPlacement {
+    let screen_rect = if p.kind == FrameKind::None || p.kind == FrameKind::Auto {
         rect
     } else {
-        let (fx, fy, fw, fh) = fit.screen;
+        let (fx, fy, fw, fh) = p.fit.screen;
         let x0 = (rect.x + fx * rect.w).round();
         let y0 = (rect.y + fy * rect.h).round();
         let x1 = (rect.x + (fx + fw) * rect.w).round();
         let y1 = (rect.y + (fy + fh) * rect.h).round();
         Rect { x: x0, y: y0, w: (x1 - x0).max(1.0), h: (y1 - y0).max(1.0) }
     };
-    let radius = match (kind, &frame_image, style.frame.screen) {
+    let radius = match (p.kind, &p.frame_image, style.frame.screen) {
         (FrameKind::Image, Some(img), Some(s)) => s.radius * rect.w / img.width() as f32,
-        _ => style.radius * u * style.scale,
+        _ => style.radius * u * size,
     }
     .min(screen_rect.w.min(screen_rect.h) / 2.0);
-    let shot = ShotPlacement {
+    ShotPlacement {
         rect,
         screen: screen_rect,
-        rotation: style.rotation,
+        rotation,
         radius,
         shadow: ShadowPx { dx: style.shadow.dx * u, dy: style.shadow.dy * u, sigma: style.shadow.blur * u / 2.0, color: style.shadow.color },
-        image,
-        frame: frame::placement(&style.frame, kind, frame_image),
-    };
-    Ok(Scene { width, height, unit: u, background, shot: Some(shot), texts })
+        image: p.image,
+        frame: frame::placement(&style.frame, p.kind, p.frame_image),
+    }
+}
+
+/// A screenshot's box in a group, in units of the main device's width, centered on the main device.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct GroupBox {
+    cx: f32,
+    cy: f32,
+    w: f32,
+    h: f32,
+    rotation: f32,
+}
+
+/// Size of the side screenshots in `overlap` and `fan`, relative to the main one.
+const SIDE_SCALE: f32 = 0.86;
+/// Fan tilt of the side screenshots, in degrees.
+const FAN_TILT: f32 = 8.0;
+/// Gap between screenshots in a `row`, in main device widths.
+const ROW_GAP: f32 = 0.06;
+
+/// Boxes for the main screenshot (first, height `aspect`) and the others (their height over width).
+/// With two others the first goes left and the second right; one other goes right.
+fn group_boxes(arrangement: Arrangement, aspect: f32, others: &[f32]) -> Vec<GroupBox> {
+    let main = GroupBox { cx: 0.0, cy: 0.0, w: 1.0, h: aspect, rotation: 0.0 };
+    let mut boxes = vec![main];
+    let side = |k: usize| if others.len() == 1 || k == 1 { 1.0 } else { -1.0 };
+    match arrangement {
+        Arrangement::Overlap | Arrangement::Fan => {
+            let fan = arrangement == Arrangement::Fan;
+            for (k, a) in others.iter().enumerate() {
+                let h = SIDE_SCALE * aspect;
+                let w = h / a;
+                let dx = side(k) * (0.07 + w / 2.0) * if fan { 1.08 } else { 1.0 };
+                let dy = aspect * if fan { 0.07 } else { 0.04 };
+                boxes.push(GroupBox { cx: dx, cy: dy, w, h, rotation: if fan { side(k) * FAN_TILT } else { 0.0 } });
+            }
+        }
+        Arrangement::Row => {
+            // Left to right: [other 1, main, other 2] or [main, other].
+            let widths: Vec<f32> = others.iter().map(|a| aspect / a).collect();
+            let order: Vec<Option<usize>> =
+                if others.len() == 2 { vec![Some(0), None, Some(1)] } else { std::iter::once(None).chain((0..others.len()).map(Some)).collect() };
+            let width = |o: &Option<usize>| o.map_or(1.0, |k| widths[k]);
+            let left: f32 = order.iter().take_while(|o| o.is_some()).map(|o| width(o) + ROW_GAP).sum();
+            let mut x = -0.5 - left;
+            for o in &order {
+                let w = width(o);
+                if o.is_some() {
+                    boxes.push(GroupBox { cx: x + w / 2.0, cy: 0.0, w, h: aspect, rotation: 0.0 });
+                }
+                x += w + ROW_GAP;
+            }
+        }
+    }
+    boxes
+}
+
+/// The bounding box (x0, y0, x1, y1) of tilted group boxes.
+fn bounds(boxes: &[GroupBox]) -> (f32, f32, f32, f32) {
+    let mut b = (f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY);
+    for g in boxes {
+        for (dx, dy) in [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)] {
+            let (x, y) = if g.rotation == 0.0 { (dx * g.w, dy * g.h) } else { rotate((dx * g.w, dy * g.h), g.rotation) };
+            b = (b.0.min(g.cx + x), b.1.min(g.cy + y), b.2.max(g.cx + x), b.3.max(g.cy + y));
+        }
+    }
+    b
+}
+
+/// Rotates a vector by `deg` degrees (clockwise on screen, where y points down).
+fn rotate(v: (f32, f32), deg: f32) -> (f32, f32) {
+    if deg == 0.0 {
+        return v;
+    }
+    let (s, c) = deg.to_radians().sin_cos();
+    (v.0 * c - v.1 * s, v.0 * s + v.1 * c)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn group_boxes_without_others_are_the_main_screenshot_alone() {
+        let b = group_boxes(Arrangement::Fan, 2.0, &[]);
+        assert_eq!(b, vec![GroupBox { cx: 0.0, cy: 0.0, w: 1.0, h: 2.0, rotation: 0.0 }]);
+        assert_eq!(bounds(&b), (-0.5, -1.0, 0.5, 1.0));
+    }
+
+    #[test]
+    fn group_boxes_overlap_fan_and_row() {
+        let b = group_boxes(Arrangement::Overlap, 2.0, &[2.0, 2.0]);
+        assert!(b[1].cx < 0.0 && b[2].cx > 0.0 && (b[1].cx + b[2].cx).abs() < 1e-6, "{b:?}");
+        assert!((b[1].h - 1.72).abs() < 1e-6 && b[1].cy > 0.0);
+        let one = group_boxes(Arrangement::Overlap, 2.0, &[2.0]);
+        assert!(one[1].cx > 0.0, "a single other goes right");
+        let fan = group_boxes(Arrangement::Fan, 2.0, &[2.0, 2.0]);
+        assert_eq!((fan[1].rotation, fan[2].rotation), (-FAN_TILT, FAN_TILT));
+        let (x0, _, x1, _) = bounds(&fan);
+        assert!(x1 - x0 > 2.0, "tilted boxes widen the bounds");
+        // A row: [other 1, main, other 2], one height, a gap between.
+        let row = group_boxes(Arrangement::Row, 2.0, &[2.0, 1.0]);
+        assert!((row[1].cx + 1.06).abs() < 1e-5 && row[1].w == 1.0 && row[1].h == 2.0, "{row:?}");
+        assert!((row[2].w - 2.0).abs() < 1e-6 && (row[2].cx - 1.56).abs() < 1e-5, "{row:?}");
+    }
 
     #[test]
     fn auto_picks_side_only_for_wide_canvases() {

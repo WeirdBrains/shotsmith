@@ -28,6 +28,7 @@ fn fixture() -> (tempfile::TempDir, Project) {
     p.screens.push(Screen {
         id: "one".into(),
         screenshot: ScreenshotRef::Path("assets/shot.png".into()),
+        group: Vec::new(),
         headline: Localized::default(),
         subtitle: Localized::default(),
         background: None,
@@ -436,4 +437,47 @@ fn auto_frames_follow_the_screenshot_shape_and_every_kind_renders() {
         assert_eq!(px(&img, 660, 1434), RED, "{kind:?}: screenshot in the middle");
         assert_eq!(px(&img, 3, 3), [0, 0, 255], "{kind:?}");
     }
+}
+
+#[test]
+fn group_screenshots_sit_behind_and_beside_the_main_one() {
+    use shotsmith_core::project::Arrangement;
+    let (dir, mut p) = fixture();
+    RgbaImage::from_pixel(400, 800, Rgba([0, 255, 0, 255])).save(dir.path().join("assets/left.png")).unwrap();
+    RgbaImage::from_pixel(400, 800, Rgba([255, 255, 0, 255])).save(dir.path().join("assets/right.png")).unwrap();
+    let alone = outline(dir.path(), &p, "ios-iphone-6.9");
+    p.screens[0].group = vec![ScreenshotRef::Path("assets/left.png".into()), ScreenshotRef::Path("assets/right.png".into())];
+    let errors: Vec<_> = p.validate(Some(dir.path())).into_iter().filter(|i| i.severity == Severity::Error).collect();
+    assert!(errors.is_empty(), "{errors:?}");
+
+    let o = outline(dir.path(), &p, "ios-iphone-6.9");
+    let (main, _) = o.shot.unwrap();
+    let [(l, lr), (r, rr)] = [o.others[0], o.others[1]];
+    assert!(main.w < alone.shot.unwrap().0.w, "the group fits where one screenshot did, so the main one shrinks");
+    assert!(l.center().0 < main.center().0 && main.center().0 < r.center().0);
+    assert!((l.w / main.w - 0.86).abs() < 0.01 && (lr, rr) == (0.0, 0.0));
+    assert!(l.x >= 99.0 && r.right() <= 1320.0 - 99.0, "the group stays inside the padding: {l:?} {r:?}");
+    let img = render(dir.path(), &p, "ios-iphone-6.9", "en");
+    let (cy, mcx) = (main.center().1 as u32, main.center().0 as u32);
+    assert_eq!(px(&img, mcx, cy), RED, "the main screenshot is in front");
+    assert_eq!(px(&img, l.x as u32 + 10, cy), [0, 255, 0], "the left one shows beside it");
+    assert_eq!(px(&img, r.right() as u32 - 10, cy), [255, 255, 0], "the right one too");
+    assert_eq!(px(&img, main.x as u32 + 5, cy), RED, "and is behind the main one");
+
+    p.template.shot.arrangement = Arrangement::Fan;
+    let o = outline(dir.path(), &p, "ios-iphone-6.9");
+    assert_eq!((o.others[0].1, o.others[1].1), (-8.0, 8.0));
+
+    p.template.shot.arrangement = Arrangement::Row;
+    p.template.shot.rotation = 5.0;
+    let o = outline(dir.path(), &p, "ios-iphone-6.9");
+    let (main, rot) = o.shot.unwrap();
+    let [(l, lr), (r, _)] = [o.others[0], o.others[1]];
+    assert_eq!((rot, lr), (5.0, 5.0), "the whole group tilts together");
+    assert!((l.h - main.h).abs() <= 1.0 && (r.h - main.h).abs() <= 1.0, "a row keeps one height");
+    assert!(l.right() < main.x && main.right() < r.x, "side by side");
+    // A group entry with no screenshot for the size is left out.
+    p.screens[0].group[1] = ScreenshotRef::ByClass([("tablet".to_string(), "assets/right.png".to_string())].into_iter().collect());
+    assert_eq!(outline(dir.path(), &p, "ios-iphone-6.9").others.len(), 1);
+    assert!(p.validate(Some(dir.path())).iter().any(|i| i.message.contains("left out")));
 }

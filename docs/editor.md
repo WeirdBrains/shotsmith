@@ -87,7 +87,10 @@ Text styles (font, weight, size, color, alignment, line height) and the layout a
   alignment and line height; and the text block's offset and scale.
 - **Screen**: id, headline and subtitle in the current locale (empty fields show the fallback text),
   the sizes the screen renders at, and its screenshots: one for all sizes, or one per size class
-  (`phone`, `tablet`, `wide`), each replaceable.
+  (`phone`, `tablet`, `wide`), each replaceable; and its **group**: up to two more screenshots shown
+  with it (add, replace, remove). With a group, the Screenshot section has an **Arrangement** choice:
+  overlap, fan or row. Clicking any screenshot in the group selects the screenshot and moves the
+  whole group.
 - **Layout**: auto, stack or side; the side layout scale; where the text sits and its margins, gap and
   column width.
 - **Project**: name, default locale, locales (add and remove; removing deletes that locale's text),

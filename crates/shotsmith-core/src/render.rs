@@ -76,7 +76,7 @@ impl<'a> Renderer<'a> {
         let mut pm = Pixmap::new(scene.width, scene.height)
             .ok_or_else(|| Error::Render(format!("cannot allocate a {}x{} canvas", scene.width, scene.height)))?;
         draw_background(&mut pm, &scene.background);
-        if let Some(shot) = &scene.shot {
+        for shot in scene.others.iter().chain(&scene.shot) {
             draw_shadow(&mut pm, shot)?;
             draw_shot(&mut pm, shot)?;
         }

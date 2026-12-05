@@ -86,6 +86,12 @@ impl Outline {
                 return Element::Shot;
             }
         }
+        for (r, rot) in &self.others {
+            let p = rotate((x, y), r.center(), -rot);
+            if contains(r, p.0, p.1) {
+                return Element::Shot;
+            }
+        }
         Element::Background
     }
 
@@ -104,6 +110,17 @@ impl Outline {
         let (r, rot) = self.shot?;
         let c = r.center();
         Some([(r.x, r.y), (r.right(), r.y), (r.right(), r.bottom()), (r.x, r.bottom())].map(|p| rotate(p, c, rot)))
+    }
+
+    /// The four corners of each tilted group screenshot, clockwise from top left.
+    pub fn other_corners(&self) -> Vec<[(f32, f32); 4]> {
+        self.others
+            .iter()
+            .map(|(r, rot)| {
+                let c = r.center();
+                [(r.x, r.y), (r.right(), r.y), (r.right(), r.bottom()), (r.x, r.bottom())].map(|p| rotate(p, c, *rot))
+            })
+            .collect()
     }
 
     /// Converts a pixel distance on this canvas to design units.
@@ -195,7 +212,7 @@ pub fn set_shot_style(project: &mut Project, screen: usize, scope: Scope, new: &
     let old = s.shot_style(&project.template);
     let mut o = s.shot.clone().unwrap_or_default();
     let t = &mut project.template.shot;
-    scoped_fields!(old, new, t, o, scope, [padding, radius, shadow, bleed, offset_x, offset_y, scale, rotation]);
+    scoped_fields!(old, new, t, o, scope, [padding, radius, shadow, bleed, offset_x, offset_y, scale, rotation, arrangement]);
     if new.frame != old.frame {
         match scope {
             Scope::AllScreens => {
@@ -405,6 +422,7 @@ mod tests {
             height: 2000,
             unit: 1.0,
             shot: Some((Rect { x: 300.0, y: 800.0, w: 400.0, h: 800.0 }, 0.0)),
+            others: vec![(Rect { x: 600.0, y: 900.0, w: 300.0, h: 600.0 }, 8.0)],
             texts: vec![(TextRole::Headline, Rect { x: 70.0, y: 100.0, w: 860.0, h: 90.0 })],
         }
     }
@@ -423,6 +441,11 @@ mod tests {
         assert_eq!(o.hit(500.0, 1200.0), Element::Shot);
         assert_eq!(o.hit(310.0, 805.0), Element::Shot);
         assert_eq!(o.hit(50.0, 1900.0), Element::Background);
+        // A group screenshot beside the main one selects the screenshot too.
+        assert_eq!(o.hit(850.0, 1200.0), Element::Shot);
+        assert_eq!(o.hit(950.0, 1200.0), Element::Background);
+        assert_eq!(o.other_corners().len(), 1);
+        o.others.clear();
         // Tilted 90 degrees, the shot is 800 wide and 400 tall about the same center.
         o.shot = Some((o.shot.unwrap().0, 90.0));
         assert_eq!(o.hit(310.0, 805.0), Element::Background);

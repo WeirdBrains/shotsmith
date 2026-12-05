@@ -30,6 +30,12 @@ short enough to fit entirely, it is centered instead, since there is nothing to 
 **Side.** The text sits in a column of `text.side_width` of the canvas (left for `start`, right for `end`),
 vertically centered. The screenshot gets the other side and is placed the same way.
 
+**Groups.** A screen with `group` screenshots places the whole group instead: side screenshots in
+`overlap` and `fan` are 86% of the main one's height, half hidden behind it and slightly lower (`fan`
+also tilts them 8 degrees outwards); a `row` puts them side by side at the main one's height with a
+small gap. The group's bounding box is fitted like a single screenshot, and every screenshot in it gets
+its own frame, shadow and corner radius. The others are drawn first, so the main one is in front.
+
 After placement the screenshot is scaled by `shot.scale` about its center, moved by `offset_x` and
 `offset_y`, and tilted by `rotation` degrees about its center. Its rectangle is snapped to whole pixels so
 edges stay sharp.

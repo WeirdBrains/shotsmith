@@ -4,8 +4,9 @@
 use egui::Ui;
 use shotsmith_core::Color;
 use shotsmith_core::edit::{self, Element, Scope};
+use shotsmith_core::project::MAX_GROUP;
 use shotsmith_core::project::{
-    Background, Bleed, Cutout, FrameKind, FrameScreen, ImageFit, LayoutKind, Localized, Project, ScreenshotRef, Shadow, Stop, TextAlign,
+    Arrangement, Background, Bleed, Cutout, FrameKind, FrameScreen, ImageFit, LayoutKind, Localized, Project, ScreenshotRef, Shadow, Stop, TextAlign,
     TextPosition, TextStyle,
 };
 use shotsmith_core::sizes;
@@ -21,6 +22,8 @@ enum Ask {
     FrameImage,
     DetectFrameScreen,
     FrameWindow,
+    /// A group screenshot: replace entry `Some(k)` or add one.
+    GroupShot(Option<usize>),
 }
 
 /// Draws the inspector.
@@ -102,6 +105,20 @@ fn answer(ed: &mut Editor, a: Ask) {
             }
         }
         Ask::FrameWindow => ed.frame_window.open = true,
+        Ask::GroupShot(k) => {
+            let files = ed.dialogs.pick_images("Choose a screenshot for the group", start.as_deref(), false);
+            if let Some(rel) = files.first().and_then(|f| ed.import_image(f)) {
+                let i = ed.screen;
+                if let Some(s) = ed.doc.as_mut().and_then(|d| d.project.screens.get_mut(i)) {
+                    let r = ScreenshotRef::Path(rel);
+                    match k {
+                        Some(k) if k < s.group.len() => s.group[k] = r,
+                        _ if s.group.len() < MAX_GROUP => s.group.push(r),
+                        _ => {}
+                    }
+                }
+            }
+        }
         Ask::Font => {
             let Some(f) = ed.dialogs.pick_font(start.as_deref()) else { return };
             let Some(doc) = ed.doc.as_mut() else { return };
@@ -292,6 +309,10 @@ pub fn shadow_presets() -> [(&'static str, Shadow); 4] {
     ]
 }
 
+/// Group arrangements in the inspector's list.
+pub const ARRANGEMENTS: [(Arrangement, &str); 3] =
+    [(Arrangement::Overlap, "Overlap (main in front)"), (Arrangement::Fan, "Fan (sides tilted)"), (Arrangement::Row, "Row (side by side)")];
+
 /// Frame types in the inspector's list.
 pub const FRAME_KINDS: [(FrameKind, &str); 8] = [
     (FrameKind::None, "None"),
@@ -307,6 +328,7 @@ pub const FRAME_KINDS: [(FrameKind, &str); 8] = [
 fn shot(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope, asks: &mut Vec<Ask>) {
     let mut st = p.screens[i].shot_style(&p.template);
     let before = st.clone();
+    let grouped = !p.screens[i].group.is_empty();
     form(ui, "shot", |ui| {
         num(ui, "Padding", &mut st.padding, 0.0..=1000.0, 1.0);
         num(ui, "Corner radius", &mut st.radius, 0.0..=1000.0, 1.0);
@@ -319,6 +341,9 @@ fn shot(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope, asks: &mut Vec<Ask
         num(ui, "Shadow Y", &mut st.shadow.dy, -5000.0..=5000.0, 1.0);
         num(ui, "Shadow blur", &mut st.shadow.blur, 0.0..=1000.0, 1.0);
         color(ui, "Shadow color", &mut st.shadow.color);
+        if grouped {
+            choice(ui, "Arrangement", &mut st.arrangement, &ARRANGEMENTS);
+        }
         note(ui, "Lengths are in design units: 1/1000 of the canvas width");
     });
     ui.horizontal_wrapped(|ui| {
@@ -401,6 +426,7 @@ fn shot(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope, asks: &mut Vec<Ask
             ("scale", o.scale.is_some()),
             ("tilt", o.rotation.is_some()),
             ("frame", o.frame.is_some()),
+            ("arrangement", o.arrangement.is_some()),
         ] {
             if set {
                 names.push(n);
@@ -544,6 +570,27 @@ fn screen(ui: &mut Ui, p: &mut Project, i: usize, locale: &str, asks: &mut Vec<A
             }
         }
     });
+    ui.label(egui::RichText::new("Group").strong());
+    let mut remove = None;
+    for (k, g) in s.group.iter().enumerate() {
+        ui.horizontal(|ui| {
+            ui.label(format!("{}", k + 2));
+            ui.monospace(g.paths().join(", "));
+            if ui.small_button("Replace\u{2026}").on_hover_text("Choose another screenshot").clicked() {
+                asks.push(Ask::GroupShot(Some(k)));
+            }
+            if ui.small_button("Remove").on_hover_text("Take this screenshot out of the group").clicked() {
+                remove = Some(k);
+            }
+        });
+    }
+    if let Some(k) = remove {
+        s.group.remove(k);
+    }
+    if s.group.len() < MAX_GROUP && ui.small_button("Add to group\u{2026}").on_hover_text("Show another screenshot with this one").clicked() {
+        asks.push(Ask::GroupShot(None));
+    }
+    note(ui, "Up to two more screenshots shown with the main one; arrange them under Screenshot");
 }
 
 fn layout(ui: &mut Ui, p: &mut Project) {

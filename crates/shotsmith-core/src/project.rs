@@ -432,6 +432,23 @@ impl Frame {
     }
 }
 
+/// How a screen's screenshots are arranged when it has more than one (see [`Screen::group`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Arrangement {
+    /// The main screenshot in front, the others smaller behind it to the sides.
+    #[default]
+    Overlap,
+    /// Like `overlap`, with the side screenshots fanned out.
+    Fan,
+    /// Side by side at the same size.
+    Row,
+}
+
+fn is_default_arrangement(a: &Arrangement) -> bool {
+    *a == Arrangement::Overlap
+}
+
 /// How the screenshot is drawn.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -459,6 +476,9 @@ pub struct ShotStyle {
     /// Device frame.
     #[serde(default, skip_serializing_if = "Frame::is_default")]
     pub frame: Frame,
+    /// How a screen's [`group`](Screen::group) screenshots are arranged around the main one.
+    #[serde(default, skip_serializing_if = "is_default_arrangement")]
+    pub arrangement: Arrangement,
 }
 
 /// Per-screen overrides of the template's screenshot style. Absent fields inherit.
@@ -492,6 +512,9 @@ pub struct ShotOverride {
     /// Override of `frame` (the whole frame).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame: Option<Frame>,
+    /// Override of `arrangement`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arrangement: Option<Arrangement>,
 }
 
 impl ShotOverride {
@@ -514,6 +537,7 @@ impl ShotStyle {
             scale: o.scale.unwrap_or(self.scale),
             rotation: o.rotation.unwrap_or(self.rotation),
             frame: o.frame.clone().unwrap_or_else(|| self.frame.clone()),
+            arrangement: o.arrangement.unwrap_or(self.arrangement),
         }
     }
 }
@@ -582,6 +606,7 @@ impl Default for Template {
                 scale: 1.0,
                 rotation: 0.0,
                 frame: Frame::default(),
+                arrangement: Arrangement::Overlap,
             },
         }
     }
@@ -657,6 +682,9 @@ impl ScreenshotRef {
     }
 }
 
+/// How many screenshots a screen's group can add to the main one.
+pub const MAX_GROUP: usize = 2;
+
 /// One screen of the listing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -665,6 +693,10 @@ pub struct Screen {
     pub id: String,
     /// The screenshot.
     pub screenshot: ScreenshotRef,
+    /// Up to two more screenshots shown with the main one, arranged by the shot style's `arrangement`
+    /// (a hero image of several screens).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub group: Vec<ScreenshotRef>,
     /// Headline text.
     #[serde(default, skip_serializing_if = "Localized::is_empty")]
     pub headline: Localized,
@@ -691,6 +723,7 @@ impl Screen {
         Screen {
             id: id.to_string(),
             screenshot: ScreenshotRef::Path(screenshot.to_string()),
+            group: Vec::new(),
             headline: Localized::default(),
             subtitle: Localized::default(),
             background: None,
@@ -830,6 +863,7 @@ impl Project {
         let mut paths: Vec<&str> = self.fonts.iter().map(String::as_str).collect();
         for s in &self.screens {
             paths.extend(s.screenshot.paths());
+            paths.extend(s.group.iter().flat_map(ScreenshotRef::paths));
             if let Some(Background::Image { path, .. }) = &s.background {
                 paths.push(path);
             }
@@ -897,10 +931,13 @@ impl Project {
             if !ids.insert(s.id.as_str()) {
                 err(&mut out, format!("{at}: duplicate screen id"));
             }
-            for p in s.screenshot.paths() {
+            for p in s.screenshot.paths().into_iter().chain(s.group.iter().flat_map(ScreenshotRef::paths)) {
                 if let Err(m) = check_asset_path(p) {
                     err(&mut out, format!("{at}: {m}"));
                 }
+            }
+            if s.group.len() > MAX_GROUP {
+                err(&mut out, format!("{at}: group has {} screenshots; at most {MAX_GROUP} can join the main one", s.group.len()));
             }
             if let ScreenshotRef::ByClass(m) = &s.screenshot {
                 for k in m.keys() {
@@ -929,6 +966,9 @@ impl Project {
             // Every size the screen renders at needs a screenshot.
             for size in sizes::CATALOG.iter().filter(|z| s.applies_to(z)) {
                 let wanted = self.export.sizes.is_empty() && size.default || self.export.sizes.iter().any(|x| x == size.id) || s.sizes.is_some();
+                if wanted && s.group.iter().any(|g| g.resolve(size).is_none()) {
+                    warn(&mut out, format!("{at}: a group screenshot has no entry for size {} and is left out there", size.id));
+                }
                 if wanted && s.screenshot.resolve(size).is_none() {
                     warn(
                         &mut out,
@@ -1139,6 +1179,7 @@ mod tests {
         p.screens.push(Screen {
             id: "home".into(),
             screenshot: ScreenshotRef::Path("assets/home.png".into()),
+            group: Vec::new(),
             headline: Localized::All("Hello".into()),
             subtitle: Localized::default(),
             background: None,
@@ -1259,6 +1300,25 @@ mod tests {
         assert!(p.asset_paths().contains(&"frames/f.png"));
         let o = ShotOverride { frame: Some(Frame::default()), ..Default::default() };
         assert_eq!(p.template.shot.with_override(&o).frame, Frame::default(), "an override replaces the whole frame");
+    }
+
+    #[test]
+    fn groups_round_trip_and_hold_at_most_two_screenshots() {
+        let mut p = sample();
+        assert!(!p.to_json().contains("group") && !p.to_json().contains("arrangement"));
+        p.screens[0].group = vec![ScreenshotRef::Path("assets/a.png".into())];
+        p.template.shot.arrangement = Arrangement::Fan;
+        let json = p.to_json();
+        assert!(json.contains("\"group\": [") && json.contains("\"arrangement\": \"fan\""), "{json}");
+        assert_eq!(Project::from_json(&json).unwrap(), p);
+        assert!(p.asset_paths().contains(&"assets/a.png"));
+        assert!(messages(&p).is_empty(), "{:?}", messages(&p));
+        p.screens[0].group = vec![ScreenshotRef::Path("assets/a.png".into()); 3];
+        assert!(messages(&p).join("\n").contains("at most 2"));
+        p.screens[0].group = vec![ScreenshotRef::Path("../a.png".into())];
+        assert!(!messages(&p).is_empty());
+        let o = ShotOverride { arrangement: Some(Arrangement::Row), ..Default::default() };
+        assert_eq!(p.template.shot.with_override(&o).arrangement, Arrangement::Row);
     }
 
     #[test]

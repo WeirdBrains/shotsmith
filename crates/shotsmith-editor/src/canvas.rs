@@ -127,6 +127,10 @@ struct Handles {
     scale_text: Option<Pos2>,
 }
 
+fn closed(c: [Pos2; 4]) -> Vec<Pos2> {
+    vec![c[0], c[1], c[2], c[3], c[0]]
+}
+
 fn text_union(outline: &Outline) -> Option<shotsmith_core::raster::Rect> {
     let mut it = outline.texts.iter().map(|(_, r)| *r);
     let first = it.next()?;
@@ -301,6 +305,10 @@ pub fn canvas(ed: &mut Editor, ui: &mut egui::Ui) {
             Some(Element::Shot) => {
                 if let Some(c) = hs.shot_corners {
                     painter.add(Shape::closed_line(c.to_vec(), stroke));
+                }
+                // The group's other screenshots move with it: outline them thinly.
+                for c in outline.other_corners() {
+                    painter.add(Shape::dashed_line(&closed(c.map(|p| m.to_screen(p))), thin, 6.0, 4.0));
                 }
             }
             Some(el @ (Element::Headline | Element::Subtitle)) => {

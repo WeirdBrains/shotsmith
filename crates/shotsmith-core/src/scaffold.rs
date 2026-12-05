@@ -72,6 +72,7 @@ pub fn example_project(name: &str) -> Project {
         p.screens.push(Screen {
             id: id.into(),
             screenshot: shot(kind),
+            group: Vec::new(),
             headline,
             subtitle,
             background,

@@ -100,6 +100,7 @@ weights use the nearest. `align` is `left`, `center` or `right`.
 | `scale` | Scale about the screenshot's center |
 | `rotation` | Tilt in degrees, clockwise, about the screenshot's center |
 | `frame` | Device frame around the screenshot: `{ "type": "phone" }` and so on. See [device frames](frames.md). Default none |
+| `arrangement` | How a screen's `group` screenshots sit around the main one: `overlap` (default; smaller, behind and to the sides), `fan` (the same, tilted outwards) or `row` (side by side at the same height) |
 
 ## Screens
 
@@ -118,6 +119,11 @@ weights use the nearest. `align` is `left`, `center` or `right`.
 - `id`: lowercase letters, digits, `-` and `_`; used in file names; unique.
 - `screenshot`: one path for every size, or a map from a size id, a class (`phone`, `tablet`, `wide`) or
   `default` to a path. The lookup order is size id, then class, then `default`.
+- `group`: up to two more screenshots (each a path or a map like `screenshot`) shown with the main one in
+  a hero image, arranged by the shot style's `arrangement`. With two, the first goes left and the second
+  right; one goes right. The group is fitted into the area one screenshot would use, and `offset`,
+  `scale` and `rotation` move, size and tilt the whole group about the main screenshot. A group entry
+  with no screenshot for a size is left out at that size (validation warns).
 - `headline`, `subtitle`: a plain string (same in every locale) or a map from locale to text. See
   [localization](localization.md).
 - `background`, `shot`: optional overrides of the template. `shot` overrides field by field (a `frame`
