@@ -18,8 +18,8 @@ Running notes for whoever picks up Shotsmith next. Dated entries, newest first.
   deb on Ubuntu 24.04; the x86_64 Arch package and `yay -S shotsmith-bin` from TAUR in an Arch container
   (both programs' `--version`, `new` and `render`); every download page link resolves.
 - Not done: no minisign key (the minisign job skips); no Apple Developer ID or Windows code signing, as in the
-  sibling projects; the site tools (`site/tool/*.py`, `brand/tool/build.py`) are Python, which the shared
-  AGENTS.md now asks to avoid where Rust works.
+  sibling projects; the site tools (`site/tool/*.py`, `brand/tool/build.py`) are Python, which the shared agent
+  guidelines now ask to avoid where Rust works.
 - Next release: `scripts/weirdnet-release/run --dry-run "Title"`, then steps 2 to 7 of the releases guide,
   including `latestVersion` in `site/lib/site.dart`.
 
