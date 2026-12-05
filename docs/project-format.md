@@ -1,0 +1,126 @@
+# Project format
+
+A Shotsmith project is a directory with a `shotsmith.json` file and the images it uses:
+
+```
+my-listing/
+  shotsmith.json
+  assets/
+    phone-home.png
+    ...
+```
+
+The file is plain JSON, written with two-space indentation and a trailing newline so it diffs and merges
+well in git. `shotsmith new` creates a working example; `shotsmith validate` checks one.
+
+## Rules
+
+- `"schema": 1` is required. A file with a newer schema is refused with a message to upgrade Shotsmith.
+- Unknown fields are errors, so a typo such as `"colour"` fails instead of being ignored.
+- Asset paths (screenshots, background images, fonts) are relative to the project directory, use
+  forward slashes, and may not be absolute or contain `..`. Symlinks that leave the project directory
+  are refused at render time. This is what makes it safe to render a project you did not write.
+- **Lengths are design units**: 1 unit is 1/1000 of the canvas width. A headline of size 84 is 8.4% of the
+  canvas width at every store size, so a template looks the same everywhere.
+- **Colors** are `#rrggbb` or `#rrggbbaa`. Alpha is honored for text and shadows. Backgrounds are always
+  rendered opaque (an alpha on a background color is ignored, with a validation warning).
+
+## Top level
+
+| Field | Meaning |
+|---|---|
+| `schema` | `1` |
+| `name` | Project name |
+| `default_locale` | Locale used when a string has no entry for the requested locale. Default `en` |
+| `locales` | Locales to export. Empty means only the default locale |
+| `fonts` | Extra font files (TTF, OTF) made available to text styles |
+| `template` | The template shared by every screen (below) |
+| `screens` | The screens, in export order |
+| `export` | Defaults: `sizes` (size ids; empty means the default set) and `landscape` |
+
+## Template
+
+| Field | Meaning |
+|---|---|
+| `layout` | `auto` (default), `stack` (text above or below the screenshot) or `side` (text beside it). `auto` picks `side` when the canvas is wider than 1.2:1 |
+| `side_scale` | Multiplier for every design unit in the side layout, so one template also fits the short feature graphic. Default `0.5` |
+| `background` | Solid, linear gradient or image (below) |
+| `headline`, `subtitle` | Text styles |
+| `text` | Where the text block sits |
+| `shot` | How the screenshot is drawn |
+
+### Background
+
+```json
+{ "type": "solid", "color": "#101828" }
+{ "type": "linear", "angle": 160, "stops": [ { "at": 0, "color": "#1b2a6b" }, { "at": 1, "color": "#6a3cc9" } ] }
+{ "type": "image", "path": "assets/bg.jpg", "fit": "cover", "dim": 0.25 }
+```
+
+- A linear gradient's `angle` is in degrees clockwise from "up": 0 runs bottom to top, 90 left to right,
+  180 top to bottom. Stops need positions from 0 to 1 in increasing order. Gradients are rendered with
+  a small ordered dither so dark gradients do not band.
+- An image background `fit` is `cover` (scale to fill, crop the rest) or `contain` (fit inside, fill the
+  rest with `color`). `dim` darkens it with a black overlay from 0 to 1 so text stays readable.
+
+### Text styles
+
+```json
+{ "weight": 800, "size": 84, "color": "#ffffff", "align": "center", "line_height": 1.08 }
+```
+
+`family` is optional and defaults to the bundled Inter. The bundled weights are 400, 600, 700 and 800; other
+weights use the nearest. `align` is `left`, `center` or `right`.
+
+### Text block
+
+| Field | Meaning |
+|---|---|
+| `position` | `start` (top in the stack layout, left in the side layout) or `end` (bottom or right) |
+| `margin_y` | Distance from the canvas edge to the text (stack layout) |
+| `margin_x` | Left and right margin |
+| `gap` | Gap between headline and subtitle |
+| `side_width` | Width of the text column as a fraction of the canvas width (side layout) |
+
+### Screenshot style
+
+| Field | Meaning |
+|---|---|
+| `padding` | Space around the screenshot inside its area |
+| `radius` | Corner radius |
+| `shadow` | `{ "dx", "dy", "blur", "color" }`; a fully transparent color turns it off |
+| `bleed` | `edge` (default): as wide as the area allows and running off the far edge, the "device rising from the bottom" look. `none`: fully inside the area, centered |
+| `offset_x`, `offset_y` | Nudge after layout |
+| `scale` | Scale about the screenshot's center |
+| `rotation` | Tilt in degrees, clockwise, about the screenshot's center |
+
+## Screens
+
+```json
+{
+  "id": "activity",
+  "screenshot": { "phone": "assets/phone-activity.png", "tablet": "assets/tablet-activity.png" },
+  "headline": { "en": "Every step counts", "de": "Jeder Schritt zählt" },
+  "subtitle": "See your week at a glance",
+  "background": { "type": "solid", "color": "#0b3d2e" },
+  "shot": { "rotation": -6, "offset_y": 40 },
+  "sizes": ["phone", "tablet"]
+}
+```
+
+- `id`: lowercase letters, digits, `-` and `_`; used in file names; unique.
+- `screenshot`: one path for every size, or a map from a size id, a class (`phone`, `tablet`, `wide`) or
+  `default` to a path. The lookup order is size id, then class, then `default`.
+- `headline`, `subtitle`: a plain string (same in every locale) or a map from locale to text. See
+  [localization](localization.md).
+- `background`, `shot`: optional overrides of the template. `shot` overrides field by field.
+- `sizes`: size ids, classes (`phone`, `tablet`, `wide`) or stores (`app-store`, `play-store`) this screen
+  renders at. Without it a screen renders at every size except the opt-in ones. The Play feature graphic
+  (`play-feature`) is opt-in: it renders only for screens that name it, because a listing has one feature
+  graphic, not one per screen.
+
+## Validation
+
+`shotsmith validate` reports errors (the project cannot render) and warnings (it renders, but check). It
+checks the schema, ids, locales, ranges, asset paths and that asset files exist, screenshot coverage for
+every size a screen renders at, and missing translations.

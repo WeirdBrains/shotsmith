@@ -1,0 +1,27 @@
+[workspace]
+resolver = "3"
+members = ["crates/shotsmith-core", "crates/shotsmith-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "BSD-3-Clause"
+repository = "https://github.com/WeirdBrains/shotsmith"
+authors = ["Weird Brains LLC"]
+
+[workspace.dependencies]
+shotsmith-core = { path = "crates/shotsmith-core", version = "0.1.0" }
+clap = { version = "4.6", features = ["derive", "env"] }
+clap_mangen = "0.3"
+cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+thiserror = "2"
+tiny-skia = "0.12"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

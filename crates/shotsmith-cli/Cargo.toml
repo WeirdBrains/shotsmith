@@ -1,0 +1,24 @@
+[package]
+name = "shotsmith-cli"
+description = "The shotsmith command line: render App Store and Google Play screenshots from a project file."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+readme = "README.md"
+
+[[bin]]
+name = "shotsmith"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+clap_mangen.workspace = true
+serde_json.workspace = true
+shotsmith-core.workspace = true
+
+[dev-dependencies]
+image.workspace = true
+tempfile.workspace = true

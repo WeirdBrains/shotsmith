@@ -1,0 +1,988 @@
+//! The project model: `shotsmith.json`, schema 1.
+//!
+//! All lengths are in design units (1 unit is 1/1000 of the canvas width). Unknown fields are rejected.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::color::Color;
+use crate::error::{Error, Result};
+use crate::sizes::{self, SizeSpec};
+
+/// The schema number this build writes and understands.
+pub const SCHEMA_VERSION: u32 = 1;
+/// Conventional project file name.
+pub const PROJECT_FILE: &str = "shotsmith.json";
+
+fn default_locale() -> String {
+    "en".to_string()
+}
+
+/// A Shotsmith project.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Project {
+    /// Schema number, currently 1.
+    pub schema: u32,
+    /// Project name.
+    pub name: String,
+    /// Locale used when a string has no entry for the requested locale.
+    #[serde(default = "default_locale")]
+    pub default_locale: String,
+    /// Locales to export. Empty means just the default locale.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub locales: Vec<String>,
+    /// Extra font files (relative to the project directory) made available to text styles.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fonts: Vec<String>,
+    /// The template shared by every screen.
+    #[serde(default)]
+    pub template: Template,
+    /// The screens, in export order.
+    pub screens: Vec<Screen>,
+    /// Export defaults.
+    #[serde(default, skip_serializing_if = "ExportSettings::is_default")]
+    pub export: ExportSettings,
+}
+
+/// Export defaults stored in the project.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExportSettings {
+    /// Size ids to export. Empty means the default set.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sizes: Vec<String>,
+    /// Render portrait sizes in landscape.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub landscape: bool,
+}
+
+impl ExportSettings {
+    fn is_default(&self) -> bool {
+        *self == ExportSettings::default()
+    }
+}
+
+/// How text and screenshot are arranged.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LayoutKind {
+    /// Stack when the canvas is portrait or nearly square, side when it is wide.
+    #[default]
+    Auto,
+    /// Text above or below the screenshot.
+    Stack,
+    /// Text beside the screenshot.
+    Side,
+}
+
+/// Where the text block sits: `start` is the top (stack) or the left (side); `end` is the bottom or the right.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TextPosition {
+    /// Top (stack) or left (side).
+    #[default]
+    Start,
+    /// Bottom (stack) or right (side).
+    End,
+}
+
+/// A gradient color stop.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stop {
+    /// Position along the gradient, 0 to 1.
+    pub at: f32,
+    /// Color at that position.
+    pub color: Color,
+}
+
+/// How a background image fills the canvas.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ImageFit {
+    /// Scale to cover the canvas and crop the overflow.
+    #[default]
+    Cover,
+    /// Scale to fit inside the canvas, filling the rest with the background color.
+    Contain,
+}
+
+fn black() -> Color {
+    Color::BLACK
+}
+
+/// A canvas background.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Background {
+    /// One color.
+    Solid {
+        /// The color (alpha is ignored; exports are opaque).
+        color: Color,
+    },
+    /// A linear gradient. `angle` is in degrees clockwise from "up": 0 runs bottom to top, 90 left to right, 180 top to bottom.
+    Linear {
+        /// Direction in degrees.
+        angle: f32,
+        /// At least two stops.
+        stops: Vec<Stop>,
+    },
+    /// An image from the project's assets.
+    Image {
+        /// Path relative to the project directory.
+        path: String,
+        /// How it fills the canvas.
+        #[serde(default)]
+        fit: ImageFit,
+        /// Black overlay strength from 0 to 1, to keep text readable.
+        #[serde(default)]
+        dim: f32,
+        /// Fill color shown around a `contain` image.
+        #[serde(default = "black")]
+        color: Color,
+    },
+}
+
+/// Horizontal text alignment.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TextAlign {
+    /// Left.
+    Left,
+    /// Centered.
+    #[default]
+    Center,
+    /// Right.
+    Right,
+}
+
+/// The look of one piece of text.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextStyle {
+    /// Font family. Defaults to the bundled Inter. Families from the project's `fonts` also work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family: Option<String>,
+    /// Weight from 100 to 900 (the bundled font has 400, 600, 700 and 800).
+    pub weight: u16,
+    /// Font size in design units.
+    pub size: f32,
+    /// Text color (alpha is honored).
+    pub color: Color,
+    /// Alignment.
+    #[serde(default)]
+    pub align: TextAlign,
+    /// Line height as a multiple of the font size.
+    pub line_height: f32,
+}
+
+/// Where the text block sits and how far it is from the edges.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextBlock {
+    /// Which side of the screenshot the text sits on.
+    #[serde(default)]
+    pub position: TextPosition,
+    /// Distance from the canvas edge the text starts at (stack layout), in design units.
+    pub margin_y: f32,
+    /// Left and right margin in design units.
+    pub margin_x: f32,
+    /// Gap between headline and subtitle in design units.
+    pub gap: f32,
+    /// Width of the text column as a fraction of the canvas width (side layout).
+    pub side_width: f32,
+}
+
+/// A drop shadow. A fully transparent color disables it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shadow {
+    /// Horizontal offset in design units.
+    pub dx: f32,
+    /// Vertical offset in design units.
+    pub dy: f32,
+    /// Blur radius in design units (a Gaussian with sigma of half this).
+    pub blur: f32,
+    /// Shadow color (alpha is the strength).
+    pub color: Color,
+}
+
+/// Whether the screenshot runs off the canvas edge.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Bleed {
+    /// The screenshot sits fully inside its area.
+    None,
+    /// The screenshot is as wide as its area allows and runs off the far edge (the bottom for text on top).
+    #[default]
+    Edge,
+}
+
+/// How the screenshot is drawn.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShotStyle {
+    /// Space around the screenshot inside its area, in design units.
+    pub padding: f32,
+    /// Corner radius in design units.
+    pub radius: f32,
+    /// Drop shadow.
+    pub shadow: Shadow,
+    /// Bleed behavior.
+    #[serde(default)]
+    pub bleed: Bleed,
+    /// Horizontal nudge in design units, applied after layout.
+    #[serde(default)]
+    pub offset_x: f32,
+    /// Vertical nudge in design units, applied after layout.
+    #[serde(default)]
+    pub offset_y: f32,
+    /// Scale about the screenshot's center (1 is unchanged).
+    pub scale: f32,
+    /// Tilt in degrees, clockwise, about the screenshot's center.
+    #[serde(default)]
+    pub rotation: f32,
+}
+
+/// Per-screen overrides of the template's screenshot style. Absent fields inherit.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShotOverride {
+    /// Override of `padding`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub padding: Option<f32>,
+    /// Override of `radius`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radius: Option<f32>,
+    /// Override of `shadow`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<Shadow>,
+    /// Override of `bleed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bleed: Option<Bleed>,
+    /// Override of `offset_x`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset_x: Option<f32>,
+    /// Override of `offset_y`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset_y: Option<f32>,
+    /// Override of `scale`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f32>,
+    /// Override of `rotation`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<f32>,
+}
+
+impl ShotStyle {
+    /// The style with `o` applied on top.
+    pub fn with_override(&self, o: &ShotOverride) -> ShotStyle {
+        ShotStyle {
+            padding: o.padding.unwrap_or(self.padding),
+            radius: o.radius.unwrap_or(self.radius),
+            shadow: o.shadow.unwrap_or(self.shadow),
+            bleed: o.bleed.unwrap_or(self.bleed),
+            offset_x: o.offset_x.unwrap_or(self.offset_x),
+            offset_y: o.offset_y.unwrap_or(self.offset_y),
+            scale: o.scale.unwrap_or(self.scale),
+            rotation: o.rotation.unwrap_or(self.rotation),
+        }
+    }
+}
+
+/// The template shared by every screen.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Template {
+    /// Layout kind.
+    #[serde(default)]
+    pub layout: LayoutKind,
+    /// Scale applied to every design unit in the side layout, so one template fits the short feature graphic.
+    #[serde(default = "default_side_scale")]
+    pub side_scale: f32,
+    /// Background.
+    pub background: Background,
+    /// Headline style.
+    pub headline: TextStyle,
+    /// Subtitle style.
+    pub subtitle: TextStyle,
+    /// Text block placement.
+    pub text: TextBlock,
+    /// Screenshot style.
+    pub shot: ShotStyle,
+}
+
+fn default_side_scale() -> f32 {
+    0.5
+}
+
+impl Default for Template {
+    fn default() -> Self {
+        Template {
+            layout: LayoutKind::Auto,
+            side_scale: default_side_scale(),
+            background: Background::Linear {
+                angle: 160.0,
+                stops: vec![Stop { at: 0.0, color: Color::rgb(0x1b, 0x2a, 0x6b) }, Stop { at: 1.0, color: Color::rgb(0x6a, 0x3c, 0xc9) }],
+            },
+            headline: TextStyle { family: None, weight: 800, size: 84.0, color: Color::WHITE, align: TextAlign::Center, line_height: 1.08 },
+            subtitle: TextStyle {
+                family: None,
+                weight: 600,
+                size: 40.0,
+                color: Color::rgba(255, 255, 255, 0xd9),
+                align: TextAlign::Center,
+                line_height: 1.3,
+            },
+            text: TextBlock { position: TextPosition::Start, margin_y: 120.0, margin_x: 70.0, gap: 26.0, side_width: 0.46 },
+            shot: ShotStyle {
+                padding: 90.0,
+                radius: 70.0,
+                shadow: Shadow { dx: 0.0, dy: 30.0, blur: 80.0, color: Color::rgba(0, 0, 0, 0x66) },
+                bleed: Bleed::Edge,
+                offset_x: 0.0,
+                offset_y: 0.0,
+                scale: 1.0,
+                rotation: 0.0,
+            },
+        }
+    }
+}
+
+/// Text that may differ per locale: a plain string applies to every locale; a map gives one string per locale.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Localized {
+    /// The same in every locale.
+    All(String),
+    /// One string per locale code.
+    ByLocale(BTreeMap<String, String>),
+}
+
+impl Default for Localized {
+    fn default() -> Self {
+        Localized::ByLocale(BTreeMap::new())
+    }
+}
+
+impl Localized {
+    /// The string for `locale`, falling back to `default_locale`.
+    pub fn get(&self, locale: &str, default_locale: &str) -> Option<&str> {
+        match self {
+            Localized::All(s) => Some(s),
+            Localized::ByLocale(m) => m.get(locale).or_else(|| m.get(default_locale)).map(String::as_str),
+        }
+    }
+
+    /// True if the string is defined for `locale` itself (no fallback).
+    pub fn has(&self, locale: &str) -> bool {
+        match self {
+            Localized::All(_) => true,
+            Localized::ByLocale(m) => m.contains_key(locale),
+        }
+    }
+
+    /// True when there is no text at all.
+    pub fn is_empty(&self) -> bool {
+        match self {
+            Localized::All(s) => s.is_empty(),
+            Localized::ByLocale(m) => m.is_empty(),
+        }
+    }
+}
+
+/// Which screenshot a screen uses.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ScreenshotRef {
+    /// One image for every size.
+    Path(String),
+    /// Images by size id or class (`phone`, `tablet`, `wide`), with an optional `default`.
+    ByClass(BTreeMap<String, String>),
+}
+
+impl ScreenshotRef {
+    /// The path to use for a size: the size id, then its class, then `default`.
+    pub fn resolve(&self, size: &SizeSpec) -> Option<&str> {
+        match self {
+            ScreenshotRef::Path(p) => Some(p),
+            ScreenshotRef::ByClass(m) => [size.id, size.class.name(), "default"].iter().find_map(|k| m.get(*k)).map(String::as_str),
+        }
+    }
+
+    /// Every path mentioned.
+    pub fn paths(&self) -> Vec<&str> {
+        match self {
+            ScreenshotRef::Path(p) => vec![p.as_str()],
+            ScreenshotRef::ByClass(m) => m.values().map(String::as_str).collect(),
+        }
+    }
+}
+
+/// One screen of the listing.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Screen {
+    /// Short id used in file names: lowercase letters, digits, `-` and `_`.
+    pub id: String,
+    /// The screenshot.
+    pub screenshot: ScreenshotRef,
+    /// Headline text.
+    #[serde(default, skip_serializing_if = "Localized::is_empty")]
+    pub headline: Localized,
+    /// Subtitle text.
+    #[serde(default, skip_serializing_if = "Localized::is_empty")]
+    pub subtitle: Localized,
+    /// Background override for this screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<Background>,
+    /// Screenshot style override for this screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shot: Option<ShotOverride>,
+    /// Sizes this screen renders at: size ids, classes or stores. Absent means every size that is not opt-in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sizes: Option<Vec<String>>,
+}
+
+impl Screen {
+    /// True if this screen renders at `size`.
+    pub fn applies_to(&self, size: &SizeSpec) -> bool {
+        match &self.sizes {
+            Some(list) => list.iter().any(|n| size.matches(n)),
+            None => !size.opt_in,
+        }
+    }
+}
+
+/// How serious a validation finding is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Severity {
+    /// Rendering would fail or produce a wrong result.
+    Error,
+    /// Rendering works but something is probably unintended.
+    Warning,
+}
+
+/// One validation finding.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Issue {
+    /// Severity.
+    pub severity: Severity,
+    /// What is wrong, where.
+    pub message: String,
+}
+
+impl std::fmt::Display for Issue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let tag = match self.severity {
+            Severity::Error => "error",
+            Severity::Warning => "warning",
+        };
+        write!(f, "{tag}: {}", self.message)
+    }
+}
+
+/// Checks that a project-relative asset path is relative and stays inside the project directory.
+pub fn check_asset_path(path: &str) -> std::result::Result<(), String> {
+    use std::path::Component;
+    if path.is_empty() {
+        return Err("asset path is empty".into());
+    }
+    let p = Path::new(path);
+    if p.is_absolute() || path.starts_with('/') || path.starts_with('\\') || path.contains(':') {
+        return Err(format!("asset path {path:?} must be relative to the project directory"));
+    }
+    if p.components().any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_))) {
+        return Err(format!("asset path {path:?} must stay inside the project directory"));
+    }
+    Ok(())
+}
+
+fn valid_locale(l: &str) -> bool {
+    !l.is_empty() && l.len() <= 16 && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn valid_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 48 && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+}
+
+impl Project {
+    /// A new empty project with the default template.
+    pub fn new(name: &str) -> Project {
+        Project {
+            schema: SCHEMA_VERSION,
+            name: name.to_string(),
+            default_locale: default_locale(),
+            locales: Vec::new(),
+            fonts: Vec::new(),
+            template: Template::default(),
+            screens: Vec::new(),
+            export: ExportSettings::default(),
+        }
+    }
+
+    /// Parses project JSON, checking the schema number first so a newer file gets a clear message.
+    pub fn from_json(text: &str) -> Result<Project> {
+        let value: serde_json::Value = serde_json::from_str(text).map_err(|e| Error::Json(e.to_string()))?;
+        match value.get("schema").and_then(|s| s.as_u64()) {
+            Some(n) if n > u64::from(SCHEMA_VERSION) => return Err(Error::Schema { found: n, supported: SCHEMA_VERSION }),
+            Some(n) if n >= 1 => {}
+            Some(_) | None => return Err(Error::Json("missing or invalid \"schema\" (expected 1)".into())),
+        }
+        serde_json::from_value(value).map_err(|e| Error::Json(e.to_string()))
+    }
+
+    /// Pretty JSON with a trailing newline, stable for git.
+    pub fn to_json(&self) -> String {
+        let mut s = serde_json::to_string_pretty(self).expect("project serializes");
+        s.push('\n');
+        s
+    }
+
+    /// Reads a project file. Returns the project and its directory (the base for asset paths).
+    pub fn load(path: &Path) -> Result<(Project, PathBuf)> {
+        let text = std::fs::read_to_string(path).map_err(|e| Error::io(path, e))?;
+        let project = Project::from_json(&text).map_err(|e| match e {
+            Error::Json(m) => Error::Json(format!("{}: {m}", path.display())),
+            other => other,
+        })?;
+        let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
+        Ok((project, dir))
+    }
+
+    /// Writes the project file.
+    pub fn save(&self, path: &Path) -> Result<()> {
+        std::fs::write(path, self.to_json()).map_err(|e| Error::io(path, e))
+    }
+
+    /// The locales to export: `locales`, or just the default locale.
+    pub fn export_locales(&self) -> Vec<String> {
+        if self.locales.is_empty() { vec![self.default_locale.clone()] } else { self.locales.clone() }
+    }
+
+    /// Checks the project. Pass the project directory to also check that asset files exist.
+    pub fn validate(&self, base_dir: Option<&Path>) -> Vec<Issue> {
+        let mut out = Vec::new();
+        let err = |out: &mut Vec<Issue>, m: String| out.push(Issue { severity: Severity::Error, message: m });
+        let warn = |out: &mut Vec<Issue>, m: String| out.push(Issue { severity: Severity::Warning, message: m });
+
+        if self.schema != SCHEMA_VERSION {
+            err(&mut out, format!("schema is {}, expected {SCHEMA_VERSION}", self.schema));
+        }
+        if self.name.trim().is_empty() {
+            err(&mut out, "name is empty".into());
+        }
+        if !valid_locale(&self.default_locale) {
+            err(&mut out, format!("default_locale {:?} is not a valid locale code", self.default_locale));
+        }
+        for l in &self.locales {
+            if !valid_locale(l) {
+                err(&mut out, format!("locale {l:?} is not a valid locale code"));
+            }
+        }
+        if !self.locales.is_empty() && !self.locales.contains(&self.default_locale) {
+            err(&mut out, format!("locales must include the default locale {:?}", self.default_locale));
+        }
+        let mut seen_locales = std::collections::HashSet::new();
+        for l in &self.locales {
+            if !seen_locales.insert(l) {
+                err(&mut out, format!("locale {l:?} is listed twice"));
+            }
+        }
+        if self.screens.is_empty() {
+            err(&mut out, "the project has no screens".into());
+        }
+        for s in &self.export.sizes {
+            if sizes::find(s).is_none() {
+                err(&mut out, format!("export.sizes: unknown size {s:?} (see `shotsmith sizes`)"));
+            }
+        }
+
+        self.validate_template(&self.template, "template", &mut out);
+
+        let mut ids = std::collections::HashSet::new();
+        for (i, s) in self.screens.iter().enumerate() {
+            let at = format!("screens[{i}] ({})", s.id);
+            if !valid_id(&s.id) {
+                err(&mut out, format!("screens[{i}]: id {:?} must be lowercase letters, digits, '-' or '_' (1 to 48 characters)", s.id));
+            }
+            if !ids.insert(s.id.as_str()) {
+                err(&mut out, format!("{at}: duplicate screen id"));
+            }
+            for p in s.screenshot.paths() {
+                if let Err(m) = check_asset_path(p) {
+                    err(&mut out, format!("{at}: {m}"));
+                }
+            }
+            if let ScreenshotRef::ByClass(m) = &s.screenshot {
+                for k in m.keys() {
+                    if k != "default" && !sizes::CATALOG.iter().any(|z| z.id == k || z.class.name() == k) {
+                        err(&mut out, format!("{at}: screenshot key {k:?} is not a size id, a class (phone, tablet, wide) or \"default\""));
+                    }
+                }
+            }
+            if let Some(bg) = &s.background {
+                self.validate_background(bg, &format!("{at} background"), &mut out);
+            }
+            if let Some(list) = &s.sizes {
+                for n in list {
+                    if !sizes::CATALOG.iter().any(|z| z.matches(n)) {
+                        err(&mut out, format!("{at}: sizes entry {n:?} matches no size, class or store"));
+                    }
+                }
+            }
+            if let Some(o) = &s.shot {
+                let merged = self.template.shot.with_override(o);
+                Self::validate_shot(&merged, &at, &mut out);
+            }
+            // Every size the screen renders at needs a screenshot.
+            for size in sizes::CATALOG.iter().filter(|z| s.applies_to(z)) {
+                let wanted = self.export.sizes.is_empty() && size.default || self.export.sizes.iter().any(|x| x == size.id) || s.sizes.is_some();
+                if wanted && s.screenshot.resolve(size).is_none() {
+                    warn(
+                        &mut out,
+                        format!(
+                            "{at}: no screenshot for size {} (class {}); add a \"{}\" or \"default\" entry",
+                            size.id,
+                            size.class.name(),
+                            size.class.name()
+                        ),
+                    );
+                }
+            }
+            if s.headline.is_empty() && s.subtitle.is_empty() {
+                warn(&mut out, format!("{at}: no headline or subtitle"));
+            }
+            for locale in self.export_locales() {
+                if !s.headline.is_empty() && !s.headline.has(&locale) {
+                    warn(&mut out, format!("{at}: headline has no {locale:?} text (falls back to {:?})", self.default_locale));
+                }
+                if !s.subtitle.is_empty() && !s.subtitle.has(&locale) {
+                    warn(&mut out, format!("{at}: subtitle has no {locale:?} text (falls back to {:?})", self.default_locale));
+                }
+            }
+            for (name, l) in [("headline", &s.headline), ("subtitle", &s.subtitle)] {
+                if let Localized::ByLocale(m) = l {
+                    for k in m.keys() {
+                        if !valid_locale(k) {
+                            err(&mut out, format!("{at}: {name} has an invalid locale code {k:?}"));
+                        } else if !self.locales.is_empty() && !self.locales.contains(k) {
+                            warn(&mut out, format!("{at}: {name} has text for {k:?}, which is not in locales"));
+                        }
+                    }
+                }
+            }
+        }
+
+        for f in &self.fonts {
+            if let Err(m) = check_asset_path(f) {
+                err(&mut out, format!("fonts: {m}"));
+            }
+        }
+
+        if let Some(base) = base_dir {
+            let mut paths: Vec<&str> = self.fonts.iter().map(String::as_str).collect();
+            for s in &self.screens {
+                paths.extend(s.screenshot.paths());
+                if let Some(Background::Image { path, .. }) = &s.background {
+                    paths.push(path);
+                }
+            }
+            if let Background::Image { path, .. } = &self.template.background {
+                paths.push(path);
+            }
+            let mut checked = std::collections::BTreeSet::new();
+            for p in paths {
+                if check_asset_path(p).is_ok() && checked.insert(p) && !base.join(p).is_file() {
+                    err(&mut out, format!("asset {p:?} not found in the project directory"));
+                }
+            }
+        }
+        out
+    }
+
+    fn validate_template(&self, t: &Template, at: &str, out: &mut Vec<Issue>) {
+        let err = |out: &mut Vec<Issue>, m: String| out.push(Issue { severity: Severity::Error, message: m });
+        if !(0.05..=4.0).contains(&t.side_scale) {
+            err(out, format!("{at}: side_scale must be between 0.05 and 4"));
+        }
+        self.validate_background(&t.background, &format!("{at} background"), out);
+        for (name, st) in [("headline", &t.headline), ("subtitle", &t.subtitle)] {
+            if !(1.0..=1000.0).contains(&st.size) {
+                err(out, format!("{at}: {name}.size must be between 1 and 1000"));
+            }
+            if !(100..=900).contains(&st.weight) {
+                err(out, format!("{at}: {name}.weight must be between 100 and 900"));
+            }
+            if !(0.5..=4.0).contains(&st.line_height) {
+                err(out, format!("{at}: {name}.line_height must be between 0.5 and 4"));
+            }
+        }
+        if !(0.1..=1.0).contains(&t.text.side_width) {
+            err(out, format!("{at}: text.side_width must be between 0.1 and 1"));
+        }
+        for (n, v) in [("margin_x", t.text.margin_x), ("margin_y", t.text.margin_y), ("gap", t.text.gap)] {
+            if !(0.0..=2000.0).contains(&v) {
+                err(out, format!("{at}: text.{n} must be between 0 and 2000"));
+            }
+        }
+        Self::validate_shot(&t.shot, at, out);
+    }
+
+    fn validate_shot(s: &ShotStyle, at: &str, out: &mut Vec<Issue>) {
+        let err = |out: &mut Vec<Issue>, m: String| out.push(Issue { severity: Severity::Error, message: m });
+        if !(0.0..=1000.0).contains(&s.padding) {
+            err(out, format!("{at}: shot.padding must be between 0 and 1000"));
+        }
+        if !(0.0..=1000.0).contains(&s.radius) {
+            err(out, format!("{at}: shot.radius must be between 0 and 1000"));
+        }
+        if !(0.0..=1000.0).contains(&s.shadow.blur) {
+            err(out, format!("{at}: shot.shadow.blur must be between 0 and 1000"));
+        }
+        if !(0.05..=5.0).contains(&s.scale) {
+            err(out, format!("{at}: shot.scale must be between 0.05 and 5"));
+        }
+        if !(-180.0..=180.0).contains(&s.rotation) {
+            err(out, format!("{at}: shot.rotation must be between -180 and 180 degrees"));
+        }
+        for (n, v) in [("offset_x", s.offset_x), ("offset_y", s.offset_y), ("shadow.dx", s.shadow.dx), ("shadow.dy", s.shadow.dy)] {
+            if !v.is_finite() || v.abs() > 5000.0 {
+                err(out, format!("{at}: shot.{n} must be a number between -5000 and 5000"));
+            }
+        }
+    }
+
+    fn validate_background(&self, bg: &Background, at: &str, out: &mut Vec<Issue>) {
+        let err = |out: &mut Vec<Issue>, m: String| out.push(Issue { severity: Severity::Error, message: m });
+        match bg {
+            Background::Solid { color } => {
+                if color.a != 255 {
+                    out.push(Issue { severity: Severity::Warning, message: format!("{at}: color alpha is ignored; exports are opaque") });
+                }
+            }
+            Background::Linear { angle, stops } => {
+                if !angle.is_finite() {
+                    err(out, format!("{at}: angle must be a number"));
+                }
+                if stops.len() < 2 {
+                    err(out, format!("{at}: a gradient needs at least two stops"));
+                }
+                if stops.iter().any(|s| !(0.0..=1.0).contains(&s.at)) {
+                    err(out, format!("{at}: stop positions must be between 0 and 1"));
+                }
+                if stops.windows(2).any(|w| w[1].at < w[0].at) {
+                    err(out, format!("{at}: stops must be in increasing order"));
+                }
+            }
+            Background::Image { path, dim, .. } => {
+                if let Err(m) = check_asset_path(path) {
+                    err(out, format!("{at}: {m}"));
+                }
+                if !(0.0..=1.0).contains(dim) {
+                    err(out, format!("{at}: dim must be between 0 and 1"));
+                }
+            }
+        }
+    }
+
+    /// True if any validation finding is an error.
+    pub fn has_errors(issues: &[Issue]) -> bool {
+        issues.iter().any(|i| i.severity == Severity::Error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> Project {
+        let mut p = Project::new("Demo");
+        p.screens.push(Screen {
+            id: "home".into(),
+            screenshot: ScreenshotRef::Path("assets/home.png".into()),
+            headline: Localized::All("Hello".into()),
+            subtitle: Localized::default(),
+            background: None,
+            shot: None,
+            sizes: None,
+        });
+        p
+    }
+
+    fn messages(p: &Project) -> Vec<String> {
+        p.validate(None).into_iter().map(|i| i.to_string()).collect()
+    }
+
+    #[test]
+    fn json_round_trips() {
+        let p = sample();
+        let again = Project::from_json(&p.to_json()).unwrap();
+        assert_eq!(p, again);
+        assert!(p.to_json().ends_with("}\n"));
+    }
+
+    #[test]
+    fn minimal_project_uses_defaults() {
+        let p = Project::from_json(r#"{"schema":1,"name":"x","screens":[{"id":"a","screenshot":"a.png"}]}"#).unwrap();
+        assert_eq!(p.template, Template::default());
+        assert_eq!(p.default_locale, "en");
+        assert_eq!(p.export_locales(), ["en"]);
+    }
+
+    #[test]
+    fn newer_schema_is_refused_with_a_clear_error() {
+        let e = Project::from_json(r#"{"schema":2,"name":"x","screens":[]}"#).unwrap_err();
+        assert!(matches!(e, Error::Schema { found: 2, .. }), "{e}");
+        assert!(e.to_string().contains("upgrade Shotsmith"));
+    }
+
+    #[test]
+    fn missing_schema_is_an_error() {
+        assert!(Project::from_json(r#"{"name":"x","screens":[]}"#).is_err());
+        assert!(Project::from_json(r#"{"schema":0,"name":"x","screens":[]}"#).is_err());
+    }
+
+    #[test]
+    fn unknown_fields_are_rejected() {
+        let e = Project::from_json(r#"{"schema":1,"name":"x","screens":[],"colour":"red"}"#).unwrap_err();
+        assert!(e.to_string().contains("colour"), "{e}");
+    }
+
+    #[test]
+    fn localized_strings_fall_back_to_default_locale() {
+        let l: Localized = serde_json::from_str(r#"{"en":"Hi","de":"Hallo"}"#).unwrap();
+        assert_eq!(l.get("de", "en"), Some("Hallo"));
+        assert_eq!(l.get("fr", "en"), Some("Hi"));
+        assert!(!l.has("fr"));
+        let all: Localized = serde_json::from_str(r#""Same""#).unwrap();
+        assert_eq!(all.get("fr", "en"), Some("Same"));
+    }
+
+    #[test]
+    fn screenshot_resolution_prefers_id_then_class_then_default() {
+        let r: ScreenshotRef = serde_json::from_str(r#"{"phone":"p.png","ios-ipad-13":"ipad.png","default":"d.png"}"#).unwrap();
+        assert_eq!(r.resolve(sizes::find("ios-iphone-6.9").unwrap()), Some("p.png"));
+        assert_eq!(r.resolve(sizes::find("ios-ipad-13").unwrap()), Some("ipad.png"));
+        assert_eq!(r.resolve(sizes::find("play-tablet-7").unwrap()), Some("d.png"));
+        let none: ScreenshotRef = serde_json::from_str(r#"{"phone":"p.png"}"#).unwrap();
+        assert_eq!(none.resolve(sizes::find("play-feature").unwrap()), None);
+    }
+
+    #[test]
+    fn opt_in_sizes_need_the_screen_to_name_them() {
+        let mut s = sample().screens.remove(0);
+        let feature = sizes::find("play-feature").unwrap();
+        let phone = sizes::find("play-phone").unwrap();
+        assert!(s.applies_to(phone) && !s.applies_to(feature));
+        s.sizes = Some(vec!["play-feature".into()]);
+        assert!(s.applies_to(feature) && !s.applies_to(phone));
+        s.sizes = Some(vec!["wide".into(), "phone".into()]);
+        assert!(s.applies_to(feature) && s.applies_to(phone));
+    }
+
+    #[test]
+    fn a_good_project_validates_cleanly() {
+        assert_eq!(messages(&sample()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn validation_catches_bad_ids_duplicates_and_empty_projects() {
+        let mut p = sample();
+        p.screens.push(p.screens[0].clone());
+        p.screens[0].id = "Bad Id".into();
+        p.screens[1].id = "Bad Id".into();
+        let m = messages(&p).join("\n");
+        assert!(m.contains("must be lowercase"), "{m}");
+        assert!(m.contains("duplicate screen id"), "{m}");
+        p.screens.clear();
+        assert!(messages(&p).join("\n").contains("no screens"));
+    }
+
+    #[test]
+    fn validation_rejects_paths_that_escape_the_project() {
+        for bad in ["../x.png", "/etc/passwd", "a/../../x.png", "C:\\x.png", "\\x.png", ""] {
+            assert!(check_asset_path(bad).is_err(), "{bad}");
+        }
+        for good in ["a.png", "assets/a.png", "assets/sub/a b.png"] {
+            assert!(check_asset_path(good).is_ok(), "{good}");
+        }
+        let mut p = sample();
+        p.screens[0].screenshot = ScreenshotRef::Path("../secret.png".into());
+        assert!(messages(&p).join("\n").contains("inside the project"));
+    }
+
+    #[test]
+    fn validation_checks_ranges_and_gradients() {
+        let mut p = sample();
+        p.template.headline.size = 0.0;
+        p.template.shot.scale = 0.0;
+        p.template.background = Background::Linear { angle: 0.0, stops: vec![Stop { at: 0.0, color: Color::BLACK }] };
+        let m = messages(&p).join("\n");
+        assert!(m.contains("headline.size"), "{m}");
+        assert!(m.contains("shot.scale"), "{m}");
+        assert!(m.contains("at least two stops"), "{m}");
+    }
+
+    #[test]
+    fn validation_warns_about_missing_translations_and_unknown_locales() {
+        let mut p = sample();
+        p.locales = vec!["en".into(), "de".into()];
+        p.screens[0].headline = Localized::ByLocale([("en".to_string(), "Hi".to_string()), ("fr".to_string(), "Salut".to_string())].into());
+        let m = messages(&p).join("\n");
+        assert!(m.contains("headline has no \"de\" text"), "{m}");
+        assert!(m.contains("\"fr\", which is not in locales"), "{m}");
+    }
+
+    #[test]
+    fn locales_must_include_the_default_locale() {
+        let mut p = sample();
+        p.locales = vec!["de".into()];
+        assert!(messages(&p).join("\n").contains("must include the default locale"));
+    }
+
+    #[test]
+    fn validation_checks_asset_files_exist() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = sample();
+        let m: Vec<_> = p.validate(Some(dir.path())).into_iter().map(|i| i.to_string()).collect();
+        assert!(m.iter().any(|s| s.contains("not found")), "{m:?}");
+        std::fs::create_dir_all(dir.path().join("assets")).unwrap();
+        std::fs::write(dir.path().join("assets/home.png"), b"x").unwrap();
+        assert!(p.validate(Some(dir.path())).is_empty());
+    }
+
+    #[test]
+    fn screenshot_gaps_warn() {
+        let mut p = sample();
+        p.screens[0].screenshot = ScreenshotRef::ByClass([("phone".to_string(), "p.png".to_string())].into());
+        let m = messages(&p).join("\n");
+        assert!(m.contains("no screenshot for size ios-ipad-13"), "{m}");
+    }
+
+    #[test]
+    fn shot_override_merges_field_by_field() {
+        let base = Template::default().shot;
+        let o = ShotOverride { rotation: Some(-8.0), radius: Some(10.0), ..Default::default() };
+        let m = base.with_override(&o);
+        assert_eq!(m.rotation, -8.0);
+        assert_eq!(m.radius, 10.0);
+        assert_eq!(m.padding, base.padding);
+    }
+
+    #[test]
+    fn load_and_save_round_trip_through_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(PROJECT_FILE);
+        let p = sample();
+        p.save(&path).unwrap();
+        let (loaded, base) = Project::load(&path).unwrap();
+        assert_eq!(loaded, p);
+        assert_eq!(base, dir.path());
+        let e = Project::load(&dir.path().join("missing.json")).unwrap_err();
+        assert!(matches!(e, Error::Io { .. }));
+    }
+}
