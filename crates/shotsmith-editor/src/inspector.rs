@@ -12,6 +12,7 @@ use shotsmith_core::project::{Badge, BadgeKind, MAX_BADGES, MAX_GROUP, MAX_PANOR
 use shotsmith_core::sizes;
 
 use crate::app::Editor;
+use crate::pick::{Pick, Picker};
 use crate::widgets::{check, choice, color, form, note, num, text, text_multi};
 
 /// Something the inspector needs a file dialog for, handled after drawing.
@@ -32,6 +33,9 @@ enum Ask {
     LocaleScreenshot,
 }
 
+/// Hover text on every Remove button: the keyboard does the same.
+const REMOVE_HINT: &str = "Or click the row and press Delete or Backspace";
+
 /// Draws the inspector.
 pub fn inspector(ed: &mut Editor, ui: &mut Ui) {
     let mut asks = Vec::new();
@@ -39,6 +43,7 @@ pub fn inspector(ed: &mut Editor, ui: &mut Ui) {
     let (i, scope, selection) = (ed.screen, ed.scope, ed.selection);
     let locale = ed.locale.clone();
     let new_locale = &mut ed.new_locale;
+    let picker = &mut ed.picker;
     let Some(doc) = ed.doc.as_mut() else { return };
     let p = &mut doc.project;
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -49,14 +54,14 @@ pub fn inspector(ed: &mut Editor, ui: &mut Ui) {
             };
             ui.label(egui::RichText::new(scope_note).weak().small());
             egui::CollapsingHeader::new(selection.name()).id_salt("element").default_open(true).show(ui, |ui| match selection {
-                Element::Background => background(ui, p, i, scope, &mut asks),
+                Element::Background => background(ui, p, i, scope, &mut asks, picker),
                 Element::Shot => shot(ui, p, i, scope, &mut asks),
                 Element::Headline | Element::Subtitle => text_element(ui, p, i, scope, selection, &families),
             });
-            egui::CollapsingHeader::new("Screen").default_open(true).show(ui, |ui| screen(ui, p, i, &locale, &mut asks));
+            egui::CollapsingHeader::new("Screen").default_open(true).show(ui, |ui| screen(ui, p, i, &locale, &mut asks, picker));
             egui::CollapsingHeader::new("Layout").default_open(false).show(ui, |ui| layout(ui, p));
         }
-        egui::CollapsingHeader::new("Project").default_open(p.screens.is_empty()).show(ui, |ui| project(ui, p, new_locale, &mut asks));
+        egui::CollapsingHeader::new("Project").default_open(p.screens.is_empty()).show(ui, |ui| project(ui, p, new_locale, &mut asks, picker));
     });
     for a in asks {
         answer(ed, a);
@@ -208,22 +213,33 @@ pub fn background_presets() -> Vec<(&'static str, Background)> {
     ]
 }
 
-fn stop_rows(ui: &mut Ui, stops: &mut Vec<Stop>) {
+fn stop_rows(ui: &mut Ui, stops: &mut Vec<Stop>, picker: &mut Picker) {
     let mut remove = None;
     let n = stops.len();
     for (k, s) in stops.iter_mut().enumerate() {
-        num(ui, &format!("Stop {} position", k + 1), &mut s.at, 0.0..=1.0, 0.005);
-        color(ui, &format!("Stop {} color", k + 1), &mut s.color);
+        let mut draw = |ui: &mut Ui| {
+            num(ui, &format!("Stop {} position", k + 1), &mut s.at, 0.0..=1.0, 0.005);
+            color(ui, &format!("Stop {} color", k + 1), &mut s.color);
+            if n > 2 {
+                ui.label("");
+                if ui.small_button(format!("Remove stop {}", k + 1)).on_hover_text(REMOVE_HINT).clicked() {
+                    remove = Some(k);
+                }
+                ui.end_row();
+            }
+        };
+        // Only stops that can be removed (more than two) are picked for Delete or Backspace.
         if n > 2 {
-            ui.label("");
-            if ui.small_button(format!("Remove stop {}", k + 1)).clicked() {
+            if picker.item(ui, Pick::Stop(k), draw) {
                 remove = Some(k);
             }
-            ui.end_row();
+        } else {
+            draw(ui);
         }
     }
     if let Some(k) = remove {
         stops.remove(k);
+        picker.removed();
     }
     ui.label("");
     if ui.button("Add stop").clicked() {
@@ -237,7 +253,7 @@ fn stop_rows(ui: &mut Ui, stops: &mut Vec<Stop>) {
     ui.end_row();
 }
 
-fn background(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope, asks: &mut Vec<Ask>) {
+fn background(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope, asks: &mut Vec<Ask>, picker: &mut Picker) {
     let overridden = p.screens[i].background.is_some();
     let mut bg = p.screens[i].background.clone().unwrap_or_else(|| p.template.background.clone());
     let before = bg.clone();
@@ -268,14 +284,14 @@ fn background(ui: &mut Ui, p: &mut Project, i: usize, scope: Scope, asks: &mut V
             Background::Linear { angle, stops } => {
                 num(ui, "Angle", angle, -360.0..=360.0, 1.0);
                 note(ui, "0 runs bottom to top, 90 left to right, 180 top to bottom");
-                stop_rows(ui, stops);
+                stop_rows(ui, stops, picker);
             }
             Background::Radial { center_x, center_y, radius, stops } => {
                 num(ui, "Center X", center_x, -2.0..=3.0, 0.005);
                 num(ui, "Center Y", center_y, -2.0..=3.0, 0.005);
                 num(ui, "Radius", radius, 0.01..=4.0, 0.005);
                 note(ui, "Center as fractions of the width and height; radius as a fraction of the diagonal");
-                stop_rows(ui, stops);
+                stop_rows(ui, stops, picker);
             }
             Background::Image { path, fit, dim, color: c } => {
                 let l = ui.label("Image");
@@ -586,7 +602,7 @@ fn localized_row(ui: &mut Ui, label: &str, loc: &mut Localized, locale: &str, de
     }
 }
 
-fn screen(ui: &mut Ui, p: &mut Project, i: usize, locale: &str, asks: &mut Vec<Ask>) {
+fn screen(ui: &mut Ui, p: &mut Project, i: usize, locale: &str, asks: &mut Vec<Ask>, picker: &mut Picker) {
     let locales = p.export_locales();
     let default_locale = p.default_locale.clone();
     let left = (p.screens.len() - i).min(MAX_PANORAMA as usize) as u32;
@@ -619,21 +635,33 @@ fn screen(ui: &mut Ui, p: &mut Project, i: usize, locale: &str, asks: &mut Vec<A
     };
     let mut remove = None;
     for (k, path) in &entries {
-        ui.horizontal(|ui| {
-            ui.label(k.as_deref().unwrap_or("all sizes"));
-            ui.monospace(path);
-            if ui.small_button("Replace\u{2026}").clicked() {
-                asks.push(Ask::Screenshot(k.clone()));
+        let removable = k.as_ref().filter(|k| k.as_str() != "default");
+        let mut draw = |ui: &mut Ui| {
+            ui.horizontal(|ui| {
+                ui.label(k.as_deref().unwrap_or("all sizes"));
+                ui.monospace(path);
+                if ui.small_button("Replace\u{2026}").clicked() {
+                    asks.push(Ask::Screenshot(k.clone()));
+                }
+                if let Some(key) = removable
+                    && ui.small_button("Remove").on_hover_text(REMOVE_HINT).clicked()
+                {
+                    remove = Some(key.clone());
+                }
+            });
+        };
+        match removable {
+            Some(key) => {
+                if picker.item(ui, Pick::ScreenshotClass(key.clone()), draw) {
+                    remove = Some(key.clone());
+                }
             }
-            if let Some(key) = k.as_ref().filter(|k| k.as_str() != "default")
-                && ui.small_button("Remove").clicked()
-            {
-                remove = Some(key.clone());
-            }
-        });
+            None => draw(ui),
+        }
     }
     if let (Some(k), ScreenshotRef::ByClass(m)) = (remove, &mut s.screenshot) {
         m.remove(&k);
+        picker.removed();
     }
     ui.horizontal_wrapped(|ui| {
         ui.label("Add a screenshot for:");
@@ -664,63 +692,79 @@ fn screen(ui: &mut Ui, p: &mut Project, i: usize, locale: &str, asks: &mut Vec<A
     ui.label(egui::RichText::new("Group").strong());
     let mut remove = None;
     for (k, g) in s.group.iter().enumerate() {
-        ui.horizontal(|ui| {
-            ui.label(format!("{}", k + 2));
-            ui.monospace(g.paths().join(", "));
-            if ui.small_button("Replace\u{2026}").on_hover_text("Choose another screenshot").clicked() {
-                asks.push(Ask::GroupShot(Some(k)));
-            }
-            if ui.small_button("Remove").on_hover_text("Take this screenshot out of the group").clicked() {
-                remove = Some(k);
-            }
+        let hit = picker.item(ui, Pick::Group(k), |ui| {
+            ui.horizontal(|ui| {
+                ui.label(format!("{}", k + 2));
+                ui.monospace(g.paths().join(", "));
+                if ui.small_button("Replace\u{2026}").on_hover_text("Choose another screenshot").clicked() {
+                    asks.push(Ask::GroupShot(Some(k)));
+                }
+                if ui.small_button("Remove").on_hover_text(format!("Take this screenshot out of the group. {REMOVE_HINT}")).clicked() {
+                    remove = Some(k);
+                }
+            });
         });
+        if hit {
+            remove = Some(k);
+        }
     }
     if let Some(k) = remove {
         s.group.remove(k);
+        picker.removed();
     }
     if s.group.len() < MAX_GROUP && ui.small_button("Add to group\u{2026}").on_hover_text("Show another screenshot with this one").clicked() {
         asks.push(Ask::GroupShot(None));
     }
     note(ui, "Up to two more screenshots shown with the main one; arrange them under Screenshot");
-    badges(ui, &mut s.badges, locale, &default_locale, &locales);
+    badges(ui, &mut s.badges, locale, &default_locale, &locales, picker);
 }
 
-fn badges(ui: &mut Ui, list: &mut Vec<Badge>, locale: &str, default_locale: &str, locales: &[String]) {
+fn badges(ui: &mut Ui, list: &mut Vec<Badge>, locale: &str, default_locale: &str, locales: &[String], picker: &mut Picker) {
     ui.label(egui::RichText::new("Badges").strong());
     let mut remove = None;
     for (k, b) in list.iter_mut().enumerate() {
-        ui.push_id(("badge", k), |ui| {
-            egui::CollapsingHeader::new(format!("Badge {}", k + 1)).default_open(true).show(ui, |ui| {
-                form(ui, "badge", |ui| {
-                    localized_row(ui, &format!("Badge text ({locale})"), &mut b.text, locale, default_locale, locales);
-                    choice(ui, "Shape", &mut b.kind, &[(BadgeKind::Pill, "Pill"), (BadgeKind::Label, "Label")]);
-                    num(ui, "Badge X", &mut b.x, -0.5..=1.5, 0.002);
-                    num(ui, "Badge Y", &mut b.y, -0.5..=1.5, 0.002);
-                    num(ui, "Badge size", &mut b.size, 1.0..=1000.0, 0.5);
-                    color(ui, "Badge color", &mut b.color);
-                    color(ui, "Badge text color", &mut b.text_color);
-                    let mut points = b.pointer.is_some();
-                    if check(ui, "Points at the screenshot", &mut points) {
-                        b.pointer = points.then_some(Pointer { x: 0.5, y: 0.5 });
-                    }
-                    if let Some(pt) = b.pointer.as_mut() {
-                        num(ui, "Points at X", &mut pt.x, -1.0..=2.0, 0.002);
-                        num(ui, "Points at Y", &mut pt.y, -1.0..=2.0, 0.002);
-                    }
-                });
-                if ui.small_button(format!("Remove badge {}", k + 1)).clicked() {
-                    remove = Some(k);
-                }
-            });
+        let hit = picker.item(ui, Pick::Badge(k), |ui| {
+            badge(ui, k, b, &mut remove, locale, default_locale, locales);
         });
+        if hit {
+            remove = Some(k);
+        }
     }
     if let Some(k) = remove {
         list.remove(k);
+        picker.removed();
     }
     if list.len() < MAX_BADGES && ui.small_button("Add badge").clicked() {
         list.push(Badge::new("New", 0.5, 0.06));
     }
     note(ui, "Badge X and Y are fractions of the canvas; a callout points at a spot in the screenshot (fractions of its width and height)");
+}
+
+fn badge(ui: &mut Ui, k: usize, b: &mut Badge, remove: &mut Option<usize>, locale: &str, default_locale: &str, locales: &[String]) {
+    ui.push_id(("badge", k), |ui| {
+        egui::CollapsingHeader::new(format!("Badge {}", k + 1)).default_open(true).show(ui, |ui| {
+            form(ui, "badge", |ui| {
+                localized_row(ui, &format!("Badge text ({locale})"), &mut b.text, locale, default_locale, locales);
+                choice(ui, "Shape", &mut b.kind, &[(BadgeKind::Pill, "Pill"), (BadgeKind::Label, "Label")]);
+                num(ui, "Badge X", &mut b.x, -0.5..=1.5, 0.002);
+                num(ui, "Badge Y", &mut b.y, -0.5..=1.5, 0.002);
+                num(ui, "Badge size", &mut b.size, 1.0..=1000.0, 0.5);
+                color(ui, "Badge color", &mut b.color);
+                color(ui, "Badge text color", &mut b.text_color);
+                let mut points = b.pointer.is_some();
+                if check(ui, "Points at the screenshot", &mut points) {
+                    b.pointer = points.then_some(Pointer { x: 0.5, y: 0.5 });
+                }
+                if let Some(pt) = b.pointer.as_mut() {
+                    num(ui, "Points at X", &mut pt.x, -1.0..=2.0, 0.002);
+                    num(ui, "Points at Y", &mut pt.y, -1.0..=2.0, 0.002);
+                }
+            });
+            if ui.small_button(format!("Remove badge {}", k + 1)).on_hover_text(REMOVE_HINT).clicked() {
+                *remove = Some(k);
+            }
+        });
+    });
 }
 
 fn layout(ui: &mut Ui, p: &mut Project) {
@@ -750,7 +794,7 @@ fn layout(ui: &mut Ui, p: &mut Project) {
     });
 }
 
-fn project(ui: &mut Ui, p: &mut Project, new_locale: &mut String, asks: &mut Vec<Ask>) {
+fn project(ui: &mut Ui, p: &mut Project, new_locale: &mut String, asks: &mut Vec<Ask>, picker: &mut Picker) {
     form(ui, "project", |ui| {
         text(ui, "Name", &mut p.name);
         text(ui, "Default locale", &mut p.default_locale);
@@ -758,17 +802,28 @@ fn project(ui: &mut Ui, p: &mut Project, new_locale: &mut String, asks: &mut Vec
     ui.label(egui::RichText::new("Locales").strong());
     let mut remove = None;
     for l in p.export_locales() {
-        ui.horizontal(|ui| {
-            ui.monospace(&l);
-            if l == p.default_locale {
+        if l == p.default_locale {
+            ui.horizontal(|ui| {
+                ui.monospace(&l);
                 ui.label(egui::RichText::new("default").weak());
-            } else if ui.small_button(format!("Remove {l}")).clicked() {
-                remove = Some(l.clone());
-            }
+            });
+            continue;
+        }
+        let hit = picker.item(ui, Pick::Locale(l.clone()), |ui| {
+            ui.horizontal(|ui| {
+                ui.monospace(&l);
+                if ui.small_button(format!("Remove {l}")).on_hover_text(REMOVE_HINT).clicked() {
+                    remove = Some(l.clone());
+                }
+            });
         });
+        if hit {
+            remove = Some(l.clone());
+        }
     }
     if let Some(l) = remove {
         edit::remove_locale(p, &l);
+        picker.removed();
     }
     ui.horizontal(|ui| {
         let r = ui.add(egui::TextEdit::singleline(new_locale).desired_width(80.0).hint_text("e.g. de"));
@@ -783,15 +838,21 @@ fn project(ui: &mut Ui, p: &mut Project, new_locale: &mut String, asks: &mut Vec
     ui.label(egui::RichText::new("Fonts").strong());
     let mut remove = None;
     for (k, f) in p.fonts.iter().enumerate() {
-        ui.horizontal(|ui| {
-            ui.monospace(f);
-            if ui.small_button("Remove").clicked() {
-                remove = Some(k);
-            }
+        let hit = picker.item(ui, Pick::Font(k), |ui| {
+            ui.horizontal(|ui| {
+                ui.monospace(f);
+                if ui.small_button("Remove").on_hover_text(REMOVE_HINT).clicked() {
+                    remove = Some(k);
+                }
+            });
         });
+        if hit {
+            remove = Some(k);
+        }
     }
     if let Some(k) = remove {
         p.fonts.remove(k);
+        picker.removed();
     }
     if ui.button("Add font\u{2026}").clicked() {
         asks.push(Ask::Font);

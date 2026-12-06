@@ -42,7 +42,9 @@ pub fn write(dir: &Path) -> std::io::Result<()> {
 const EXTRA: &str = r#".SH "KEYBOARD SHORTCUTS"
 Ctrl (Cmd on macOS) with: N new project, O open, S save, Shift+S save as, E export, Z undo,
 Shift+Z or Y redo, 0 fit the canvas to the window. Ctrl or Cmd with the mouse wheel zooms the canvas;
-the wheel or a middle or right drag pans it.
+the wheel or a middle or right drag pans it. Delete or Backspace removes the picked row, as its Remove
+button does: click a row (a screen in the thumbnail strip, a gradient stop, a screenshot, a group
+screenshot, a badge, a locale or a font), then press the key. Not while typing in a text field.
 .SH FILES
 .TP
 \fIPROJECT/.shotsmith.json.autosave\fR

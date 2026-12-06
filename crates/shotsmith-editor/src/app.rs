@@ -17,6 +17,7 @@ use crate::canvas::CanvasView;
 use crate::chrome::Chrome;
 use crate::dialogs::Dialogs;
 use crate::export_dialog::ExportDialog;
+use crate::pick::Pick;
 use crate::preview::{self, Previewer, Request};
 
 /// How often unsaved work is written to the autosave file.
@@ -145,6 +146,8 @@ pub struct Editor {
     pub text_window: crate::text_window::TextWindow,
     /// The recommended fonts window.
     pub fonts_window: crate::fonts_window::FontsWindow,
+    /// The item Delete or Backspace removes (see [`crate::pick`]).
+    pub picker: crate::pick::Picker,
     /// Stamp of the project's asset files (see [`shotsmith_core::assets::stamp`]); part of every render key,
     /// so a screenshot, frame or font edited in another program shows up without reopening the project.
     pub files: u64,
@@ -202,6 +205,7 @@ impl Editor {
             frame_window: Default::default(),
             text_window: Default::default(),
             fonts_window: Default::default(),
+            picker: Default::default(),
             files: 0,
             files_checked: None,
             theme: egui::ThemePreference::Dark,
@@ -306,6 +310,7 @@ impl Editor {
         self.history.clear();
         self.screen = 0;
         self.selection = Element::Shot;
+        self.picker = Default::default();
         self.thumbs.clear();
         self.thumbs_requested.clear();
         self.canvas.reset();
@@ -377,6 +382,7 @@ impl Editor {
             && self.history.undo(&mut doc.project)
         {
             self.committed = Some(doc.project.clone());
+            self.picker.removed();
             self.clamp();
         }
     }
@@ -388,6 +394,7 @@ impl Editor {
             && self.history.redo(&mut doc.project)
         {
             self.committed = Some(doc.project.clone());
+            self.picker.removed();
             self.clamp();
         }
     }
@@ -407,6 +414,19 @@ impl Editor {
     }
 
     // ----- screens and files -----
+
+    /// Removes the current screen (the strip's Remove button, or Delete or Backspace with the strip
+    /// picked). The strip stays picked, so the next key press removes the screen that became current.
+    pub fn remove_screen(&mut self) {
+        let i = self.screen;
+        if let Some(d) = self.doc.as_mut()
+            && i < d.project.screens.len()
+        {
+            edit::remove_screen(&mut d.project, i);
+        }
+        self.picker.delete = false;
+        self.clamp();
+    }
 
     /// Copies files into the project and adds a screen for each image after the current one.
     pub fn add_screens(&mut self, files: &[PathBuf]) {
@@ -549,6 +569,7 @@ impl Editor {
         crate::text_window::window(self, &ctx);
         crate::fonts_window::window(self, &ctx);
         crate::panels::issues_window(self, &ctx);
+        self.picker.end(&ctx);
 
         self.clamp();
         let busy = ctx.input(|i| i.pointer.any_down()) || ctx.egui_wants_keyboard_input();
@@ -614,6 +635,11 @@ impl Editor {
             if pressed(sc(cmd, Key::Num0)) {
                 self.canvas.fit();
             }
+        }
+        // Delete or Backspace removes the picked item; list rows act on `picker.delete` as they draw.
+        self.picker.begin(ctx, self.modal.is_some());
+        if self.picker.delete && self.picker.is(&Pick::Screen) {
+            self.remove_screen();
         }
     }
 

@@ -4,6 +4,10 @@ All notable changes to Shotsmith are recorded here, in the [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+
+- Editor: Delete and Backspace remove the picked row wherever there is a Remove button (screens, gradient stops, per-size screenshots, group screenshots, badges, locales and fonts). Click a row to pick it; the key takes the same path as the button, is one undo step and never fires while typing in a text field.
+
 ### Changed
 
 - Website download page links each platform's v0.1.0 files, the checksums, TAUR, Nix and crates.io installs.

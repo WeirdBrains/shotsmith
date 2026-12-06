@@ -11,6 +11,7 @@ pub mod frame_window;
 pub mod inspector;
 pub mod man;
 pub mod panels;
+pub mod pick;
 pub mod preview;
 pub mod text_window;
 pub mod theme;

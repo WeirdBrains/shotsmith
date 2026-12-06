@@ -775,3 +775,192 @@ fn the_view_menu_switches_between_the_brand_themes() {
     assert!(!h.ctx.style_of(h.ctx.theme()).visuals.dark_mode);
     assert_eq!(h.ctx.style_of(h.ctx.theme()).visuals.extreme_bg_color, shotsmith_editor::theme::palette::BRIGHT_STEEL);
 }
+
+fn click_at(h: &mut Harness<'_, Editor>, pos: Pos2) {
+    h.event(Event::PointerMoved(pos));
+    h.step();
+    h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.step();
+    h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    settle(h);
+}
+
+/// Picks the row that holds the Remove button at `r` the way a person would: a click on the row's first
+/// label, or beside the button when the row has no label (egui widens a button's click area a little).
+fn pick_at(h: &mut Harness<'_, Editor>, r: egui::Rect) {
+    use egui_kittest::kittest::by;
+    let label = h
+        .query_all(by().role(Role::Label))
+        .map(|n| n.rect())
+        .filter(|l| l.left() > 400.0 && l.right() < r.left() && (l.center().y - r.center().y).abs() < 4.0)
+        .min_by(|a, b| a.left().total_cmp(&b.left()));
+    let at = label.map_or(pos2(r.right() + 12.0, r.center().y), |l| pos2(l.left() + 2.0, r.center().y));
+    click_at(h, at);
+}
+
+/// Picks the row that holds the Remove button `label`.
+fn pick_row(h: &mut Harness<'_, Editor>, label: &str) {
+    h.get_by_label(label).scroll_to_me();
+    settle(h);
+    let r = h.get_by_label(label).rect();
+    pick_at(h, r);
+}
+
+/// The inspector's plain "Remove" buttons (not the screen strip's), top to bottom.
+fn inspector_removes(h: &Harness<'_, Editor>) -> Vec<egui::Rect> {
+    let mut v: Vec<egui::Rect> = h.query_all_by_label("Remove").map(|n| n.rect()).filter(|r| r.left() > 400.0).collect();
+    v.sort_by(|a, b| a.top().total_cmp(&b.top()));
+    v
+}
+
+fn press(h: &mut Harness<'_, Editor>, key: egui::Key) {
+    h.key_press(key);
+    settle(h);
+}
+
+#[test]
+fn delete_and_backspace_remove_the_picked_item_wherever_there_is_a_remove_button() {
+    use egui::Key::{Backspace, Delete};
+    use shotsmith_core::project::{Background, ScreenshotRef};
+    use shotsmith_editor::pick::Pick;
+    let (_d, _p, mut h) = opened(ScriptedDialogs::default());
+    let project = |h: &Harness<'_, Editor>| h.state().project().unwrap().clone();
+    {
+        let p = &mut h.state_mut().doc.as_mut().unwrap().project;
+        p.fonts.push("fonts/one.ttf".into());
+        p.fonts.push("fonts/two.ttf".into());
+        let path = p.screens[0].screenshot.paths()[0].to_string();
+        p.screens[0].screenshot = ScreenshotRef::ByClass([("default".to_string(), path.clone()), ("tablet".to_string(), path)].into());
+        p.screens[0].badges.push(shotsmith_core::project::Badge::new("New", 0.5, 0.06));
+    }
+    settle(&mut h);
+
+    // Screens: a click in the strip picks the current screen; the strip stays picked after a removal.
+    let n = project(&h).screens.len();
+    h.get_by_label("2 \u{b7} activity").click();
+    settle(&mut h);
+    assert_eq!(h.state().picker.picked, Some(Pick::Screen));
+    press(&mut h, Delete);
+    let ids: Vec<String> = project(&h).screens.iter().map(|s| s.id.clone()).collect();
+    assert_eq!(ids.len(), n - 1);
+    assert!(!ids.contains(&"activity".to_string()));
+    press(&mut h, Backspace);
+    assert_eq!(project(&h).screens.len(), n - 2, "Backspace removes the screen that became current");
+    // Each removal is its own undo step, like the Remove button.
+    h.key_press_modifiers(Modifiers::COMMAND, egui::Key::Z);
+    settle(&mut h);
+    assert_eq!(project(&h).screens.len(), n - 1);
+    h.key_press_modifiers(Modifiers::COMMAND, egui::Key::Z);
+    settle(&mut h);
+    assert_eq!(project(&h).screens.len(), n);
+    assert_eq!(h.state().picker.picked, None, "undo forgets the pick");
+    h.state_mut().screen = 0;
+    settle(&mut h);
+
+    // A per-class screenshot of the screen.
+    h.query_all_by_label("Replace\u{2026}").next().unwrap().scroll_to_me();
+    settle(&mut h);
+    let r = inspector_removes(&h)[0];
+    pick_at(&mut h, r);
+    assert_eq!(h.state().picker.picked, Some(Pick::ScreenshotClass("tablet".into())));
+    press(&mut h, Delete);
+    let ScreenshotRef::ByClass(m) = &project(&h).screens[0].screenshot else { panic!() };
+    assert_eq!(m.keys().collect::<Vec<_>>(), ["default"]);
+    assert_eq!(h.state().picker.picked, None, "the next row does not inherit the pick");
+
+    // Group screenshots (the example's first screen has two).
+    let second = project(&h).screens[0].group[1].clone();
+    h.get_by_label("Group").scroll_to_me();
+    settle(&mut h);
+    let rows = inspector_removes(&h);
+    assert_eq!(rows.len(), 2, "the two group rows");
+    pick_at(&mut h, rows[0]);
+    assert_eq!(h.state().picker.picked, Some(Pick::Group(0)));
+    press(&mut h, Backspace);
+    assert_eq!(project(&h).screens[0].group, [second]);
+
+    // Badges.
+    pick_row(&mut h, "Remove badge 1");
+    assert_eq!(h.state().picker.picked, Some(Pick::Badge(0)));
+    press(&mut h, Delete);
+    assert!(project(&h).screens[0].badges.is_empty());
+
+    // Locales (not the default one) and fonts, in the Project section.
+    h.get_by_label("Project").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Project").click();
+    settle(&mut h);
+    pick_row(&mut h, "Remove de");
+    assert_eq!(h.state().picker.picked, Some(Pick::Locale("de".into())));
+    press(&mut h, Backspace);
+    assert_eq!(project(&h).export_locales(), ["en"]);
+    h.get_by_label("Add font\u{2026}").scroll_to_me();
+    settle(&mut h);
+    let r = *inspector_removes(&h).last().unwrap();
+    pick_at(&mut h, r);
+    assert_eq!(h.state().picker.picked, Some(Pick::Font(1)));
+    press(&mut h, Delete);
+    assert_eq!(project(&h).fonts, ["fonts/one.ttf"]);
+
+    // Background gradient stops (only while there are more than two).
+    h.get_by_label_contains("Background").click();
+    settle(&mut h);
+    h.get_by_label("Sunset").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Sunset").click();
+    settle(&mut h);
+    pick_row(&mut h, "Remove stop 2");
+    assert_eq!(h.state().picker.picked, Some(Pick::Stop(1)));
+    press(&mut h, Delete);
+    let Background::Linear { stops, .. } = &project(&h).template.background else { panic!() };
+    assert_eq!(stops.len(), 2);
+    assert!(h.query_by_label("Remove stop 1").is_none(), "two stops cannot be removed");
+
+    // A click outside every row clears the pick, and then the keys do nothing.
+    pick_row(&mut h, "Add stop");
+    let before = project(&h);
+    press(&mut h, Delete);
+    press(&mut h, Backspace);
+    assert_eq!(project(&h), before);
+}
+
+#[test]
+fn backspace_while_typing_edits_the_text_and_removes_nothing() {
+    use shotsmith_editor::pick::Pick;
+    let (_d, _p, mut h) = opened(ScriptedDialogs::default());
+    h.state_mut().doc.as_mut().unwrap().project.screens[0].badges.push(shotsmith_core::project::Badge::new("New", 0.5, 0.06));
+    settle(&mut h);
+    // Clicking into the badge's text field picks the badge and focuses the field.
+    h.get_by_label("Badge text (en)").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Badge text (en)").click();
+    settle(&mut h);
+    assert_eq!(h.state().picker.picked, Some(Pick::Badge(0)));
+    h.key_press(egui::Key::End);
+    settle(&mut h);
+    h.key_press(egui::Key::Backspace);
+    settle(&mut h);
+    h.key_press(egui::Key::Delete);
+    settle(&mut h);
+    let badges = &h.state().project().unwrap().screens[0].badges;
+    assert_eq!(badges.len(), 1, "typing never removes the item");
+    assert_eq!(badges[0].text.get("en", "en"), Some("Ne"), "Backspace went to the text field");
+    // The screen strip's keys are ignored while typing too.
+    h.get_by_label("Screen id").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Screen id").click();
+    settle(&mut h);
+    h.key_press(egui::Key::End);
+    settle(&mut h);
+    h.key_press(egui::Key::Backspace);
+    settle(&mut h);
+    assert_eq!(h.state().project().unwrap().screens.len(), 4);
+    assert_eq!(h.state().project().unwrap().screens[0].id, "toda");
+    // Once the field lets go of the keyboard, Delete removes the picked badge.
+    h.event(Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+    settle(&mut h);
+    pick_row(&mut h, "Remove badge 1");
+    h.key_press(egui::Key::Delete);
+    settle(&mut h);
+    assert!(h.state().project().unwrap().screens[0].badges.is_empty());
+}

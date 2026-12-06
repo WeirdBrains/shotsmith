@@ -7,6 +7,7 @@ use shotsmith_core::sizes::{self, Store};
 
 use crate::app::{Action, Editor, Modal, THUMB_HEIGHT};
 use crate::canvas::ACCENT;
+use crate::pick::Pick;
 
 fn size_label(z: &sizes::SizeSpec, landscape: bool) -> String {
     let store = match z.store {
@@ -147,10 +148,12 @@ pub fn thumbnails(ed: &mut Editor, ui: &mut Ui) {
                     {
                         ed.screen = k;
                     }
-                    if ui.add_enabled(n > 0, egui::Button::new("Remove").small()).clicked()
-                        && let Some(d) = ed.doc.as_mut()
+                    if ui
+                        .add_enabled(n > 0, egui::Button::new("Remove").small())
+                        .on_hover_text("Removes the current screen; Delete or Backspace does too after a click in the strip")
+                        .clicked()
                     {
-                        edit::remove_screen(&mut d.project, i);
+                        ed.remove_screen();
                     }
                 });
             });
@@ -159,6 +162,8 @@ pub fn thumbnails(ed: &mut Editor, ui: &mut Ui) {
                 ui.horizontal(|ui| strip(ed, ui));
             });
         });
+        // A click anywhere in the strip picks the current screen for Delete or Backspace.
+        ed.picker.claim(ui, ui.max_rect(), Pick::Screen);
     });
 }
 
@@ -186,6 +191,10 @@ fn strip(ed: &mut Editor, ui: &mut Ui) {
             // Click selects; dragging a thumbnail sideways moves the screen.
             let (rect, resp) = ui.allocate_exact_size(vec2(tw, THUMB_HEIGHT), Sense::click_and_drag());
             rects.push(rect);
+            if selected && ed.picker.is(&Pick::Screen) {
+                let fill = ui.visuals().selection.bg_fill.gamma_multiply(0.35);
+                ui.painter().rect_filled(rect.expand(6.0), 4.0, fill);
+            }
             match ed.thumbs.get(&i).map(|t| &t.texture) {
                 Some(Ok(tex)) => {
                     ui.painter().image(tex.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);

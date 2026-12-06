@@ -118,6 +118,17 @@ is used where it is) and becomes a new screen after the current one, named after
 Reorder screens by dragging a thumbnail sideways (a blue bar shows where it lands) or with Move left and
 Move right. The order is the export order.
 
+## Removing with Delete or Backspace
+
+Anything with a Remove button can also be removed from the keyboard: click its row (the row is
+highlighted), then press Delete or Backspace. This works for the current screen (click anywhere in the
+thumbnail strip), background gradient stops (while there are more than two), per-size screenshots
+(`phone`, `tablet`, `wide`; not the default), group screenshots, badges, locales (not the default) and
+fonts. The key does exactly what the button does and is one undo step. A click outside the rows clears
+the pick. After a removal nothing in the list is picked, except in the thumbnail strip, which stays
+picked so the next press removes the screen that became current. The keys never remove anything while
+a text field has the keyboard (Backspace edits the text) or while a dialog asks a question.
+
 ## Undo, saving and recovery
 
 Every change can be undone (Ctrl+Z) and redone (Ctrl+Shift+Z or Ctrl+Y): a whole drag, a slider drag or
@@ -157,6 +168,7 @@ findings for the whole output folder. See [export](export.md).
 | Ctrl+Z | Undo |
 | Ctrl+Shift+Z, Ctrl+Y | Redo |
 | Ctrl+0 | Fit the canvas to the window |
+| Delete, Backspace | Remove the picked row: a screen, gradient stop, screenshot, group screenshot, badge, locale or font |
 
 On macOS use Cmd instead of Ctrl.
 

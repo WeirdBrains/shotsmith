@@ -2,6 +2,20 @@
 
 Running notes for whoever picks up Shotsmith next. Dated entries, newest first.
 
+## 2026-12-06: Delete and Backspace remove picked rows
+
+- m3talsmith asked for Delete and Backspace wherever the editor has a Remove button. New
+  `shotsmith-editor` module `pick`: rows with a Remove button draw through `Picker::item`, a click in a row
+  picks it, a click elsewhere clears it, and the key (read in `Editor::shortcuts`, consumed, skipped while
+  `egui_wants_keyboard_input` or a modal is open) sets the same `remove` the button sets, so the code
+  path and undo are shared. Covered: the screen strip (`Editor::remove_screen`, strip stays picked),
+  gradient stops (more than two), per-size screenshots (not `default`), group screenshots, badges,
+  locales (not the default) and fonts. Every place with a Remove button is covered; the locale screenshot's
+  "Use the default screenshot", "Reset text position" and the export dialog's checkboxes are not Remove
+  buttons and are left alone.
+- Tests: `delete_and_backspace_remove_the_picked_item_wherever_there_is_a_remove_button` and
+  `backspace_while_typing_edits_the_text_and_removes_nothing` in `tests/editor.rs`.
+
 ## 2026-12-05: milestone 5 done (first release, v0.1.0)
 
 - Released [v0.1.0](https://github.com/WeirdBrains/shotsmith/releases/tag/v0.1.0) with the vendored
